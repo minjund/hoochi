@@ -47,6 +47,16 @@ claude plugin test plugin && claude plugin validate plugin
 
 `components/ui` is a vendored copy of affectUI and has lint errors of its own, so lint only the paths above.
 
+Those run against a fake engine. Before every release, after `npx tauri build` and before the tag, run the smoke test, which opens one real chat in each AI with this checkout's plugin and window binary and stops the release when a check fails:
+
+```sh
+python3 -I scripts/smoke.py
+```
+
+- Claude Code: an interactive chat in a pseudo-terminal (`claude --plugin-dir plugin --setting-sources project,local`, so your plugins and settings hooks stay out), three prompts. It checks that the plugin loaded, that no hoochi hook failed or was refused and no engine call of its failed (the debug log), that the words of a UserPromptSubmit rule reached the model, that the rules' commands ran at their moments without failing, that hoochi never made Claude answer again, and that the chat wrote whether the classic hooks reach it.
+- Codex: `codex exec --dangerously-bypass-hook-trust` with a `CODEX_HOME` of its own whose `hooks.json` runs only the built `hoochi hook codex` (its login linked to yours), checking the same, from what the hooks wrote and Codex's own `hook: …` lines.
+- hoochi runs on a temporary folder there (`HOOCHI_HOME`, which `home()` in the plugin reads before HOME, and which opens no window), and the smoke chats' transcript is moved into it. `$.config.set` writes the `--plugin-dir` copy's option into your user settings, and the test takes it out again. It costs a few short answers from each AI, and checks one Claude Code and one Codex build: the ones installed here.
+
 The browser demo runs without Tauri and keeps everything in localStorage:
 
 - `npx vite build`, then `python3 -m http.server <port> -d dist`

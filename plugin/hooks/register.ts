@@ -28,7 +28,7 @@ import type {
 
 const APP_NAME = 'Hoochi.app'
 /** The window app this plugin goes with: the release of the same version. Bump with plugin.json. */
-export const APP_VERSION = '0.1.50'
+export const APP_VERSION = '0.1.51'
 const RELEASE = `https://github.com/minjund/hoochi/releases/download/v${APP_VERSION}`
 const MAX_OUTPUT = 4000
 /** How much of a failed command's output the window keeps, to say why it failed. */
@@ -252,8 +252,12 @@ function labelOf(item: Item): string {
   return one.length > 60 ? `${one.slice(0, 59)}…` : one
 }
 
+/**
+ * The folder that holds hoochi's own (`.hoochi`) and the Claude Code files it reads: HOME, or
+ * HOOCHI_HOME, which the smoke test (`scripts/smoke.py`) sets so a real chat leaves yours alone.
+ */
 async function home($: EngineInterface): Promise<string> {
-  return (await $.env.get('HOME')) ?? ''
+  return (await $.env.get('HOOCHI_HOME')) ?? (await $.env.get('HOME')) ?? ''
 }
 
 /**
@@ -357,6 +361,9 @@ async function runCommand($: EngineInterface, item: Item, cwd: string): Promise<
     const run: Run = { at, exit: r.exitCode, ms, ...(r.exitCode !== 0 ? { out: failOutput(r.stdout, r.stderr) } : {}) }
     if (item.mode === 'onFail' && r.exitCode === 0) return { run }
     const out = clip([r.stdout, r.stderr].filter(Boolean).join('\n'))
+    // A command that went well and printed nothing has nothing to show: at Stop it would make
+    // Claude answer once more to "(exit 0)".
+    if (r.exitCode === 0 && out.trim() === '') return { run }
     return { text: `$ ${item.command} (exit ${r.exitCode})${out ? `\n${out}` : ''}`, run }
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err)
@@ -477,6 +484,8 @@ let opening: Promise<AppTrouble | undefined> | undefined
 function ensureApp($: EngineInterface, dir: string): Promise<AppTrouble | undefined> {
   opening ??= (async () => {
     try {
+      // The smoke test checks the plugin alone: it opens no window, yours or a new one.
+      if ((await $.env.get('HOOCHI_HOME')) !== undefined) return undefined
       const os = (await $.process.run(['/usr/bin/uname', '-s']).catch(() => undefined))?.stdout.trim()
       if (os !== 'Darwin') return 'not-mac' as const
       const found = await appPath($, dir)
@@ -1323,8 +1332,9 @@ export const register: Register = (on, options) => {
   // Typing in the prompt box: "where you are chatting" moves here at the first key, not on send.
   on('prompt.edit', async ($, e, next) => {
     const box = await next(e)
-    // At most one quick check a second (two small reads); typing never waits on more.
-    if (interactive && byYou(e.origin)) await noteTyping($).catch(() => undefined)
+    // At most one quick check a second (two small reads), never waited on: the engine gives this
+    // hook 50 ms and skips it past that, and a busy chat's reads can take seconds.
+    if (interactive && byYou(e.origin)) void noteTyping($).catch(() => undefined)
     return box
   })
 

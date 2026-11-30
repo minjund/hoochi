@@ -261,6 +261,11 @@ fn run_command(command: &str, only_on_fail: bool, cwd: &str) -> Ran {
         return Ran { text: None, run };
     }
     let text = clip(&[out, err].into_iter().filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("\n"));
+    // A command that went well and printed nothing has nothing to show (at Stop it would keep
+    // Codex going on "(exit 0)"), as in the plugin's runCommand.
+    if code == 0 && text.trim().is_empty() {
+        return Ran { text: None, run };
+    }
     let text = if text.is_empty() { format!("$ {command} (exit {code})") } else { format!("$ {command} (exit {code})\n{text}") };
     Ran { text: Some(text), run }
 }
@@ -760,6 +765,15 @@ mod tests {
         assert_eq!(done.run["exit"], 3);
         assert_eq!(done.run["out"], "boom");
         assert!(run_command("true", true, "").text.is_none());
+    }
+
+    #[test]
+    fn a_quiet_success_says_nothing() {
+        let done = run_command("true", false, "");
+        assert!(done.text.is_none(), "at Stop it would keep Codex going on \"(exit 0)\"");
+        assert_eq!(done.run["exit"], 0);
+        assert_eq!(run_command("echo hi", false, "").text.as_deref(), Some("$ echo hi (exit 0)\nhi"));
+        assert!(run_command("exit 4", false, "").text.unwrap().contains("(exit 4)"));
     }
 
     #[test]

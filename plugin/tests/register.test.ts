@@ -231,6 +231,14 @@ test('a failing test command after the turn makes Claude keep going once', async
   expect(submitted).toHaveLength(1)
 })
 
+test('a command that went well and printed nothing says nothing: after the turn, Claude does not go on', async ($, on) => {
+  const { ran, submitted } = machine(on, { [CONFIG]: config(item({ event: 'Stop', kind: 'command', command: 'true' })) })
+  await turnEnds($)
+  await tick()
+  expect(ran.filter(l => l === 'true')).toHaveLength(1)
+  expect(submitted).toEqual([])
+})
+
 test('a passing command set to "only on failure" puts nothing in', async ($, on) => {
   const { submitted } = machine(
     on,
@@ -412,7 +420,7 @@ test('without the app and no release to download, it says so plainly', async ($,
     {
       '/usr/bin/uname -s': { exitCode: 0, stdout: 'Darwin\n' },
       '/usr/bin/uname -m': { exitCode: 0, stdout: 'arm64\n' },
-      '/usr/bin/curl -fsSL -o /home/me/.hoochi/Hoochi-macos-arm64.zip https://github.com/minjund/hoochi/releases/download/v0.1.50/Hoochi-macos-arm64.zip':
+      '/usr/bin/curl -fsSL -o /home/me/.hoochi/Hoochi-macos-arm64.zip https://github.com/minjund/hoochi/releases/download/v0.1.51/Hoochi-macos-arm64.zip':
         { exitCode: 22, stdout: '' },
     },
   )
@@ -430,7 +438,7 @@ test('without the app and no release to download, it says so plainly', async ($,
 
 const PLIST = (app: string) =>
   `/usr/bin/plutil -extract CFBundleShortVersionString raw -o - ${app}/Contents/Info.plist`
-const V = 'https://github.com/minjund/hoochi/releases/download/v0.1.50'
+const V = 'https://github.com/minjund/hoochi/releases/download/v0.1.51'
 
 test("an older window app is replaced by this plugin's version, checked first", async ($, on) => {
   const app = '/home/me/.hoochi/Hoochi.app'
@@ -616,6 +624,8 @@ test('typing here moves "where you are chatting" here before sending, once', asy
   on('prompt.edit', (_, e) => ({ text: `${e.text}h`, cursor: e.cursor + 1 }))
 
   await edit($)
+  // written after the box is handed back: prompt.edit has 50 ms, and typing never waits on it
+  for (let i = 0; i < 20 && !fs.has(ACTIVITY); i++) await tick()
   const chat = JSON.parse(fs.get(ACTIVITY) ?? '{}').lastChat
   expect(chat.place.terminal).toBe('whitebox:terminal:t1')
   expect(chat.place.project).toBe('/work/app')
@@ -632,6 +642,7 @@ test('typing where the chat already is writes nothing', async ($, on) => {
   on('prompt.edit', (_, e) => ({ text: `${e.text}h`, cursor: e.cursor + 1 }))
 
   await edit($)
+  for (let i = 0; i < 4; i++) await tick()
   expect(fs.get(ACTIVITY)).toBe(here)
 })
 
