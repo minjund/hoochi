@@ -7,3 +7,4 @@ app/src-tauri/gen/schemas/
 .claude-plugin/types/
 plugin/.claude-plugin/types/
 plugin/tsconfig.json
+__pycache__/
