@@ -175,6 +175,8 @@ function en(c: Check, h: WhyHelp): string {
     case 'no-plugin': return 'No word from the Claude Code plugin yet. Check that it is installed and that a chat has run since.'
     case 'codex-on': return "Codex's hooks are connected."
     case 'codex-off': return c.installed ? "Codex's hooks are not connected (Connect Codex, on the Lifecycle page)." : 'Codex is not on this computer.'
+    case 'codex-untrusted': return "Codex has not been told to trust hoochi's hook at this moment, so it skips it without a word. In Codex, type /hooks and trust the hoochi hooks."
+    case 'codex-old': return `This Codex (${c.have}) does not have this moment yet: it came in Codex ${c.need}. Update Codex (codex update).`
     case 'blocked': return "This account never passes this moment to hoochi (an organization's policy plugin passes it by)."
     case 'came': return `This moment last came ${c.at ? h.ago(c.at) : 'before'}${c.tools.length ? `, with ${list(c.tools)}` : ''}.`
     case 'not-yet': return "This moment hasn't come yet."
@@ -232,6 +234,8 @@ function ko(c: Check, h: WhyHelp): string {
     case 'no-plugin': return 'Claude Code 플러그인에서 아직 소식이 없어요. 설치됐는지, 그 뒤로 채팅이 돌았는지 확인하세요.'
     case 'codex-on': return 'Codex 훅이 연결돼 있어요.'
     case 'codex-off': return c.installed ? 'Codex 훅이 연결돼 있지 않아요 (라이프 사이클의 Codex 연결하기).' : '이 컴퓨터에 Codex가 없어요.'
+    case 'codex-untrusted': return 'Codex가 이 순간의 hoochi 훅을 신뢰하지 않아서 아무 말 없이 건너뛰어요. Codex에서 /hooks를 입력하고 hoochi 훅을 신뢰해 주세요.'
+    case 'codex-old': return `이 Codex(${c.have})엔 아직 이 순간이 없어요. Codex ${c.need}부터 있어요. Codex를 업데이트하세요(codex update).`
     case 'blocked': return '이 계정에선 이 순간이 후치에 오지 않아요. 조직 정책 플러그인이 넘겨 버려요.'
     case 'came': return `이 순간은 ${c.at ? h.ago(c.at) : '전에'} 마지막으로 왔어요${c.tools.length ? ` (도구: ${list(c.tools)})` : ''}.`
     case 'not-yet': return '이 순간이 아직 한 번도 오지 않았어요.'
@@ -287,6 +291,8 @@ function ja(c: Check, h: WhyHelp): string {
     case 'no-plugin': return 'Claude Code のプラグインからまだ知らせがありません。インストールされているか、その後チャットが動いたか確かめてください。'
     case 'codex-on': return 'Codex のフックはつながっています。'
     case 'codex-off': return c.installed ? 'Codex のフックがつながっていません（ライフサイクルの「Codex を接続」）。' : 'このコンピューターに Codex がありません。'
+    case 'codex-untrusted': return 'Codex がこの瞬間の hoochi のフックを信頼していないため、何も言わずに飛ばします。Codex で /hooks と入力し、hoochi のフックを信頼してください。'
+    case 'codex-old': return `この Codex（${c.have}）にはまだこの瞬間がありません。Codex ${c.need} からあります。Codex を更新してください（codex update）。`
     case 'blocked': return 'このアカウントではこの瞬間が hoochi に届きません（組織のポリシープラグインが素通りさせます）。'
     case 'came': return `この瞬間が最後に来たのは${c.at ? h.ago(c.at) : '以前'}です${c.tools.length ? `（ツール: ${list(c.tools)}）` : ''}。`
     case 'not-yet': return 'この瞬間はまだ一度も来ていません。'
@@ -342,6 +348,8 @@ function zh(c: Check, h: WhyHelp): string {
     case 'no-plugin': return '还没收到 Claude Code 插件的消息。请确认已安装，并且之后有对话运行过。'
     case 'codex-on': return 'Codex 的钩子已连接。'
     case 'codex-off': return c.installed ? 'Codex 的钩子没有连接（在生命周期里点“连接 Codex”）。' : '这台电脑上没有 Codex。'
+    case 'codex-untrusted': return 'Codex 没有信任这个时刻的 hoochi 钩子，所以会一声不响地跳过它。请在 Codex 中输入 /hooks，并信任 hoochi 的钩子。'
+    case 'codex-old': return `这个 Codex（${c.have}）还没有这个时刻，Codex ${c.need} 才有。请更新 Codex（codex update）。`
     case 'blocked': return '这个账号不会把这个时刻交给 hoochi（组织的策略插件会直接放过它）。'
     case 'came': return `这个时刻最近一次是${c.at ? h.ago(c.at) : '以前'}来的${c.tools.length ? `（工具：${list(c.tools)}）` : ''}。`
     case 'not-yet': return '这个时刻还一次都没来过。'

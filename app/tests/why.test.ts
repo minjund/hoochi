@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Activity, Item } from '../src/lib/lifecycle.ts'
-import { limitOf, matcherMatches, peersOf, runsOf, toolCheck, weekOf, whyOutside, whyRule, type HookStat, type RecordedRun, type RuleContext } from '../src/lib/why.ts'
+import { codexGapsOf, isTrouble, limitOf, matcherMatches, peersOf, runsOf, toolCheck, weekOf, whyOutside, whyRule, type HookStat, type RecordedRun, type RuleContext } from '../src/lib/why.ts'
 
 const item = (over: Partial<Item> = {}): Item => ({
   id: 'i', event: 'PreToolUse', kind: 'text', text: 'careful', command: '', mode: 'always', skill: '', tools: '',
@@ -34,6 +34,26 @@ test('the first check that fails is the reason, in the order the plugin checks',
   const quiet = whyRule('claude', item(), ctx({}, { lastAt: 0 }))
   assert.equal(quiet.verdict, 'warn')
   assert.equal(quiet.reason?.check.key, 'no-plugin')
+})
+
+test("Codex: a moment this Codex does not have yet, and a hook it holds no trust for, are why a rule never runs", () => {
+  const gaps = codexGapsOf({ untrusted: ['UserPromptSubmit', 'PreModelRequest'], version: '0.160.1' })
+  assert.deepEqual(gaps.get('PreModelRequest'), { key: 'codex-old', need: '0.164.0', have: '0.160.1' }, 'the older Codex is the reason, not the trust')
+  assert.deepEqual(gaps.get('UserPromptSubmit'), { key: 'codex-untrusted' })
+  assert.equal(gaps.has('Stop'), false)
+  const old = whyRule('codex', item({ event: 'PreModelRequest', kind: 'command', command: 'log' }), ctx({ codexGaps: gaps }))
+  assert.equal(old.reason?.check.key, 'codex-old')
+  assert.ok(isTrouble(old), 'it is listed as not working, not as waiting')
+  // even after it once ran: Codex skips it now
+  const seen = { UserPromptSubmit: { at: 90, tools: [] } }
+  assert.equal(reasonOf('codex', item({ event: 'UserPromptSubmit' }), ctx({ codexGaps: gaps }, { seen })), 'codex-untrusted')
+  // not connected says that first; Claude's rules are not Codex's
+  assert.equal(reasonOf('codex', item({ event: 'UserPromptSubmit' }), ctx({ codexOn: false, codexGaps: gaps })), 'codex-off')
+  assert.notEqual(reasonOf('claude', item({ event: 'UserPromptSubmit' }), ctx({ codexGaps: gaps })), 'codex-untrusted')
+  // a newer Codex has the moment; an unknown version claims nothing
+  assert.equal(codexGapsOf({ version: '0.172.0' }).size, 0)
+  assert.equal(codexGapsOf({ version: null }).size, 0)
+  assert.equal(codexGapsOf(null).size, 0)
 })
 
 test('tool filters: another AI\'s names, "|" in a name, the wrong case, or none of the tools that came', () => {

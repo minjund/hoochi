@@ -149,6 +149,17 @@ export const CLAUDE_SLOTS: Slot[] = [
 ]
 
 /** Every Codex hook event (https://learn.chatgpt.com/docs/hooks), in lifecycle order. */
+/** Codex's moments that came in a later Codex, by the version they came in. */
+export const CODEX_SINCE: Readonly<Record<string, string>> = { PreModelRequest: '0.164.0', PostModelRequest: '0.164.0' }
+
+/** "0.160.1" is older than "0.164.0". */
+export function olderVersion(a: string, b: string): boolean {
+  const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)
+  const pb = b.split('.').map(n => Number.parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) < (pb[i] ?? 0)
+  return false
+}
+
 export const CODEX_SLOTS: Slot[] = [
   slot('SessionStart', true, ''),
   slot('UserPromptSubmit', true, ''),

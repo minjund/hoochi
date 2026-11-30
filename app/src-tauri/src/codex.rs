@@ -579,7 +579,114 @@ pub fn status() -> Value {
             .map(|groups| groups.iter().any(is_ours))
             .unwrap_or(false)
     });
-    json!({ "installed": installed, "connected": connected, "path": path.to_string_lossy() })
+    // Codex keys its trust by the hooks file as it resolves it (symlinks followed).
+    let key_path = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    let config = path.with_file_name("config.toml");
+    let untrusted = fs::read_to_string(&config)
+        .map(|toml| untrusted(&hooks, &toml, &key_path.to_string_lossy()))
+        .unwrap_or_default();
+    json!({
+        "installed": installed,
+        "connected": connected,
+        "path": path.to_string_lossy(),
+        "untrusted": untrusted,
+        "version": codex_version(),
+    })
+}
+
+/// An event as Codex labels it in its trust keys: `PreToolUse` is `pre_tool_use`.
+fn snake(event: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in event.chars().enumerate() {
+        if c.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The events whose hoochi entry Codex holds no trust for: never trusted in `/hooks`, switched
+/// off there, or moved to another place in its list (Codex keys trust by the place:
+/// `<hooks.json>:<event>:<group>:<handler>`). Codex skips such a hook without a word. A trust Codex
+/// holds for an older version of the entry is not seen here: its hash is Codex's own.
+pub fn untrusted(hooks: &Value, config_toml: &str, key_path: &str) -> Vec<String> {
+    let Ok(doc) = config_toml.parse::<toml_edit::DocumentMut>() else { return Vec::new() };
+    let state = doc.get("hooks").and_then(|h| h.get("state")).and_then(|s| s.as_table_like());
+    let Some(table) = hooks.get("hooks").and_then(Value::as_object) else { return Vec::new() };
+    let mut out = Vec::new();
+    for ev in EVENTS {
+        let Some(groups) = table.get(*ev).and_then(Value::as_array) else { continue };
+        let ours = groups.iter().enumerate().filter(|(_, g)| is_ours(g)).flat_map(|(gi, g)| {
+            let n = g.get("hooks").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+            (0..n).map(move |hi| format!("{key_path}:{}:{gi}:{hi}", snake(ev)))
+        });
+        let trusted = |key: &str| {
+            let entry = state.and_then(|s| s.get(key));
+            let hash = entry.and_then(|e| e.get("trusted_hash")).and_then(|v| v.as_str()).is_some();
+            let off = entry.and_then(|e| e.get("enabled")).and_then(|v| v.as_bool()) == Some(false);
+            hash && !off
+        };
+        if ours.into_iter().any(|key| !trusted(&key)) {
+            out.push(ev.to_string());
+        }
+    }
+    out
+}
+
+/// The `codex` command at its usual places (a wrapper first on a shell's PATH is not one).
+fn codex_exe() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("HOOCHI_CODEX") {
+        return Some(PathBuf::from(path));
+    }
+    [PathBuf::from("/opt/homebrew/bin/codex"), PathBuf::from("/usr/local/bin/codex"), home().join(".local/bin/codex")]
+        .into_iter()
+        .find(|p| p.is_file())
+}
+
+/// "codex-cli 0.160.1" → "0.160.1".
+pub fn version_of(printed: &str) -> Option<String> {
+    let v = printed.split_whitespace().last()?.trim_start_matches('v');
+    v.split('.').all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then(|| v.to_string())
+}
+
+/// Codex's version, asked again only when its program changes.
+fn codex_version() -> Option<String> {
+    use std::sync::Mutex;
+    static ASKED: Mutex<Option<(PathBuf, Option<SystemTime>, Option<String>)>> = Mutex::new(None);
+    let exe = codex_exe()?;
+    let changed = fs::metadata(fs::canonicalize(&exe).unwrap_or_else(|_| exe.clone())).and_then(|m| m.modified()).ok();
+    let mut asked = ASKED.lock().ok()?;
+    if let Some((p, at, v)) = asked.as_ref() {
+        if *p == exe && *at == changed {
+            return v.clone();
+        }
+    }
+    let mut child = Command::new(&exe).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let started = Instant::now();
+    let done = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s.success(),
+            Ok(None) if started.elapsed() > Duration::from_secs(5) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(20)),
+            Err(_) => break false,
+        }
+    };
+    let mut out = String::new();
+    if let Some(mut s) = child.stdout.take() {
+        let _ = s.read_to_string(&mut out);
+    }
+    let v = if done { version_of(&out) } else { None };
+    *asked = Some((exe, changed, v.clone()));
+    v
 }
 
 /// Appends hoochi to the end of every event's list, after backing the file up.
@@ -765,6 +872,40 @@ mod tests {
         assert_eq!(done.run["exit"], 3);
         assert_eq!(done.run["out"], "boom");
         assert!(run_command("true", true, "").text.is_none());
+    }
+
+    #[test]
+    fn untrusted_entries_are_the_ones_codex_holds_no_trust_for() {
+        let cmd = |ev: &str| json!({ "hooks": [{ "type": "command", "command": format!("'/a/Hoochi.app/Contents/MacOS/hoochi' hook codex {ev}") }] });
+        let other = json!({ "hooks": [{ "type": "command", "command": "other-tool" }] });
+        let mut table = Map::new();
+        for ev in EVENTS {
+            table.insert(ev.to_string(), json!([cmd(ev)]));
+        }
+        // someone else's hook first: ours is the second group there
+        table.insert("Stop".into(), json!([other, cmd("Stop")]));
+        let hooks = json!({ "hooks": table });
+        let mut toml = String::new();
+        for ev in EVENTS {
+            let g = if *ev == "Stop" { 1 } else { 0 };
+            if *ev == "PreToolUse" || *ev == "PreModelRequest" || *ev == "SessionEnd" {
+                continue;
+            }
+            toml += &format!("[hooks.state.\"/h/hooks.json:{}:{g}:0\"]\ntrusted_hash = \"sha256:x\"\n", snake(ev));
+        }
+        toml += "[hooks.state.\"/h/hooks.json:session_end:0:0\"]\ntrusted_hash = \"sha256:x\"\nenabled = false\n";
+        assert_eq!(untrusted(&hooks, &toml, "/h/hooks.json"), vec!["PreModelRequest", "PreToolUse", "SessionEnd"]);
+        assert!(untrusted(&hooks, "not = [toml", "/h/hooks.json").is_empty(), "an unreadable file claims nothing");
+        assert_eq!(snake("UserPromptSubmit"), "user_prompt_submit");
+        assert_eq!(version_of("codex-cli 0.160.1\n").as_deref(), Some("0.160.1"));
+        assert_eq!(version_of("garbage"), None);
+    }
+
+    /// `cargo test real_codex_status -- --ignored --nocapture`: what the window gets on this computer.
+    #[test]
+    #[ignore]
+    fn real_codex_status() {
+        println!("{}", status());
     }
 
     #[test]

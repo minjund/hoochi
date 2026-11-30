@@ -405,7 +405,9 @@ def codex(r: Report, tmp: str, app: str) -> None:
     auth_before = digest(auth)
     os.symlink(auth, os.path.join(home, 'auth.json'))
     q = lambda s: "'" + s.replace("'", "'\\''") + "'"
-    hooks = {e: [{'hooks': [{'type': 'command', 'command': f'HOME={q(tmp)} {q(hook)} hook codex {e}', 'timeout': 60}]}]
+    # the limits the window's own connect writes (Codex allows SessionEnd 3 s)
+    hooks = {e: [{'hooks': [{'type': 'command', 'command': f'HOME={q(tmp)} {q(hook)} hook codex {e}',
+                             'timeout': 3 if e in ('SessionEnd', 'Interrupt') else 60}]}]
              for e in CODEX_EVENTS}
     with open(os.path.join(home, 'hooks.json'), 'w') as f:
         json.dump({'hooks': hooks}, f, indent=2)

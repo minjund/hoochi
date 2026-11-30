@@ -19,7 +19,15 @@ import {
 
 export type Skill = { name: string; description: string }
 
-export type CodexStatus = { installed: boolean; connected: boolean; path: string }
+export type CodexStatus = {
+  installed: boolean
+  connected: boolean
+  path: string
+  /** the moments whose hoochi hook Codex holds no trust for: it skips them without a word */
+  untrusted?: string[]
+  /** Codex's version, when the window could ask it */
+  version?: string | null
+}
 
 export type Snapshot = {
   config: Config

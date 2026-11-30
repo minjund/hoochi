@@ -6,7 +6,7 @@
  * through the ones that apply to it, with what Claude Code recorded of its runs. The first check
  * that fails is the answer; the screens put each check in words.
  */
-import { itemFilled, slotOf, type Activity, type Agent, type Item, type ItemRun, type Run, type Scope, type Seen } from './lifecycle.ts'
+import { CODEX_SINCE, itemFilled, olderVersion, slotOf, type Activity, type Agent, type Item, type ItemRun, type Run, type Scope, type Seen } from './lifecycle.ts'
 import { CLAUDE_TOOL, CODEX_TOOL } from './understand.ts'
 
 /** ok: passed · bad: this is why it does not run · warn: likely trouble · idle: nothing to tell yet */
@@ -22,6 +22,10 @@ export type Check =
   | { key: 'no-plugin' }
   | { key: 'codex-on' }
   | { key: 'codex-off'; installed: boolean }
+  /** Codex holds no trust for hoochi's hook at this moment, so it skips it without a word */
+  | { key: 'codex-untrusted' }
+  /** this Codex has no such moment yet */
+  | { key: 'codex-old'; need: string; have: string }
   /** this account's policy plugin passes the moment's classic hook by */
   | { key: 'blocked' }
   | { key: 'came'; at?: number; tools: string[] }
@@ -192,11 +196,26 @@ export type RuleContext = {
   codexInstalled: boolean
   /** Claude's moments this account never gets */
   blocked: ReadonlySet<string>
+  /** Codex's moments where hoochi's hook does not run, and why (`codexGapsOf`) */
+  codexGaps?: ReadonlyMap<string, Check>
   /** from the chat in view: whether it goes in there */
   reach?: 'in' | 'hidden' | 'other'
   hiddenBy?: { scope: Scope; key: string }
   /** when it last ran, from the older records (`recent`), when there is no `runs` entry */
   lastRun?: number
+}
+
+/**
+ * Codex's moments where hoochi's hook does not run though it is connected: a moment this Codex
+ * does not have yet, and one whose hook Codex holds no trust for (it skips those without a word).
+ */
+export function codexGapsOf(s: { untrusted?: string[]; version?: string | null } | null): Map<string, Check> {
+  const gaps = new Map<string, Check>()
+  for (const event of s?.untrusted ?? []) gaps.set(event, { key: 'codex-untrusted' })
+  const have = s?.version
+  if (have)
+    for (const [event, need] of Object.entries(CODEX_SINCE)) if (olderVersion(have, need)) gaps.set(event, { key: 'codex-old', need, have })
+  return gaps
 }
 
 /** Why a rule put in with hoochi runs, or does not. */
@@ -212,7 +231,9 @@ export function whyRule(agent: Agent, item: Item, o: RuleContext): Why {
 
   const slot = slotOf(item.event, agent)
   const seen: Seen | undefined = o.activity.seen?.[item.event]
+  const gap = agent === 'codex' && o.codexOn ? o.codexGaps?.get(item.event) : undefined
   if (agent === 'claude' && o.blocked.has(item.event)) add('bad', { key: 'blocked' })
+  else if (gap) add('bad', gap)
   else if (seen) add('ok', { key: 'came', at: seen.at, tools: seen.tools })
   else if ((o.activity.counts[item.event] ?? 0) > 0) add('ok', { key: 'came', tools: [] })
   else add('idle', { key: 'not-yet' })

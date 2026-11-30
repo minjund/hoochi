@@ -80,6 +80,7 @@ export function rowsOf(
     /** whether Codex is installed at all (it says what to do when it is not connected) */
     codexInstalled?: boolean
     blocked: ReadonlySet<string>
+    codexGaps?: ReadonlyMap<string, Check>
   },
 ): Row[] {
   return folded(allTargets(config)).map(t => {
@@ -110,6 +111,7 @@ export function rowsOf(
       codexOn: o.codexOn,
       codexInstalled: o.codexInstalled ?? true,
       blocked: o.blocked,
+      codexGaps: o.codexGaps,
       reach: row.reach,
       hiddenBy: row.hiddenBy,
       lastRun: row.lastRun,

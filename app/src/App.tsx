@@ -13,7 +13,7 @@ import { ItemCard, SlotEditor } from './components/hoochi/slot-editor'
 import { ChatView, type Exchange } from './components/hoochi/chat-view'
 import { RuleList, type OutsideRow } from './components/hoochi/rule-list'
 import { WhyPanel } from './components/hoochi/why-panel'
-import { isTrouble, limitOf, peersOf, runsOf, weekOf, whyOutside, COMMAND_LIMIT_MS } from './lib/why'
+import { codexGapsOf, isTrouble, limitOf, peersOf, runsOf, weekOf, whyOutside, COMMAND_LIMIT_MS } from './lib/why'
 import { reportOf } from './lib/report'
 import { hookFix, ruleFix } from './lib/fix'
 import { copyText } from './lib/clipboard'
@@ -1141,6 +1141,7 @@ export default function App() {
     codexOn: !codex || (codex.installed && codex.connected),
     codexInstalled: !codex || codex.installed,
     blocked: unreachable('claude', classic),
+    codexGaps: codexGapsOf(codex),
   })
   const whyHelp: WhyHelp = { ago: at => t.ago(Date.now() - at), place: p => placeWords(p) }
   // For the instructions Claude reads: in English, as the rest of them.
