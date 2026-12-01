@@ -62,8 +62,10 @@ test('an answer becomes a rule, cleaned against the moment', () => {
 test('without Claude Code, ready-made rules match by their words', () => {
   const t = matchRecipe('테스트 안 돌리고 다 했다고 하지 마', 'ko', moments)
   assert.ok(t.ok && t.rule.event === 'Stop' && t.rule.command === 'npm test' && t.rule.mode === 'onFail')
-  const k = matchRecipe('답은 늘 한국어로', 'ko', moments)
+  const start: Moment = { event: 'SessionStart', name: '대화 시작', hint: '', canInject: true, hasTools: false }
+  const k = matchRecipe('답은 늘 한국어로', 'ko', [...moments, start])
   assert.ok(k.ok && k.rule.text === '한국어로 답해 줘.' && k.rule.scope === 'global')
+  assert.equal(k.ok && k.rule.event, 'SessionStart', 'a preference for the whole chat goes in once, not with every message')
   assert.equal(matchRecipe('날씨 알려 줘?', 'ko', []).ok, false)
   assert.equal(matchRecipe('아무 말', 'ko', moments).ok, false)
 })
@@ -191,6 +193,20 @@ test('the card just shown is in the instructions, so "these" means its rules', (
   const sys = systemFor({ agent: 'claude', moments, skills: [], lang: 'ko', known, places, here: 'g', recent: { said: '린트 규칙 보여 줘', refs: ['r3', 'r1'] } })
   assert.ok(sys.includes('Just before, the person said: "린트 규칙 보여 줘"'))
   assert.ok(sys.includes('1. r3, 2. r1'))
+})
+
+test('an answer that is ok carries its advice to the card, and "do that" sees it', () => {
+  const tip = '대화 시작으로 옮기면 메시지마다 들어가지 않아요.'
+  const f = interpret(act({ action: 'find', targets: ['r2'], say: tip }), ctx)
+  assert.ok(f.ok && f.advice === tip)
+  const add = interpret(act({ say: ` ${tip} ` }), ctx)
+  assert.ok(add.ok && add.action === 'add' && add.advice === tip)
+  const quiet = interpret(act({ action: 'off', targets: ['r1'], say: '' }), ctx)
+  assert.ok(quiet.ok && !('advice' in quiet))
+  const sys = systemFor({ agent: 'claude', moments, skills: [], lang: 'ko', known, places, here: 'g', recent: { said: '내 규칙 위치 괜찮아?', refs: ['r2'], advice: tip } })
+  assert.ok(sys.includes(`The card advised: "${tip}"`))
+  assert.ok(sys.includes('Where it goes') && sys.includes('are my rules well placed?'))
+  assert.ok(!systemFor({ agent: 'claude', moments, skills: [], lang: 'ko' }).includes('are my rules well placed?'), 'without rules put in, no question about them')
 })
 
 test('a copy names another place or AI', () => {

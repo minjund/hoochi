@@ -23,6 +23,8 @@ export type Exchange = {
   place?: string
   /** what hoochi says when it could not make a rule of it */
   say?: string
+  /** a recommendation on the card: where the rules would fit better, or what they overlap */
+  advice?: string
   /** it was matched from the ready-made rules or by words (Claude Code could not be asked) */
   fallback?: boolean
   /** for each AI it was put in for: the item, and where (as words too), to take it back out */
@@ -213,6 +215,16 @@ export function ChatView({
   )
 }
 
+/** hoochi's recommendation on a card: where the rules would fit better, or what they overlap. */
+function Advice({ lang, x }: { lang: Lang; x: Exchange }) {
+  if (!x.advice) return null
+  return (
+    <p className="hw-chat-advice">
+      <strong>{UI[lang].chatAdvice}</strong> {x.advice}
+    </p>
+  )
+}
+
 /** One rule: when, what, why, then one button per AI to put it in, and one to adjust it. */
 function RuleCard({
   lang,
@@ -244,6 +256,7 @@ function RuleCard({
   return (
     <div className="hw-chat-hoo">
       {added.length === 0 && <p>{t.chatSuggest}</p>}
+      {added.length === 0 && <Advice lang={lang} x={x} />}
       <div className="hw-chat-rule" data-added={added.length > 0 || undefined}>
         <span className="hw-chat-rule-when">
           {momentName(rule.event)} · {x.place}
@@ -344,6 +357,7 @@ function EditCard({
   return (
     <div className="hw-chat-hoo">
       {!x.done && <p>{t.chatEditSay[edit.action](n)}</p>}
+      {!x.done && <Advice lang={lang} x={x} />}
       <div className="hw-chat-rule hw-chat-edit" data-action={edit.action} data-added={x.done || undefined}>
         <ul className="hw-chat-edit-list">{rows}</ul>
         {!x.done && x.fallback && <span className="hw-chat-rule-note">{t.chatEditFallback}</span>}
@@ -414,6 +428,7 @@ function FindCard({
   return (
     <div className="hw-chat-hoo">
       <p>{t.chatFound(found.length)}</p>
+      <Advice lang={lang} x={x} />
       <div className="hw-chat-rule hw-chat-find">
         <ul className="hw-chat-edit-list">
           {found.map(k => {

@@ -331,6 +331,7 @@ export const UI = {
     chatSend: 'Send',
     chatThinking: 'Thinking…',
     chatSuggest: 'This should do it.',
+    chatAdvice: 'Recommended',
     chatAddTo: (ai: string) => `Put in ${ai}`,
     chatAddedTo: (ai: string, place: string) => `Put in ${ai} · ${place}`,
     chatEditSay: {
@@ -706,6 +707,7 @@ export const UI = {
     chatSend: '보내기',
     chatThinking: '생각하는 중…',
     chatSuggest: '이렇게 넣으면 될 것 같아요.',
+    chatAdvice: '권장',
     chatAddTo: (ai: string) => `${ai}에 넣기`,
     chatAddedTo: (ai: string, place: string) => `${ai} · ${place}에 넣었어요`,
     chatEditSay: {
@@ -1094,6 +1096,7 @@ export const UI = {
     chatSend: '送る',
     chatThinking: '考え中…',
     chatSuggest: 'こう入れればよさそうです。',
+    chatAdvice: 'おすすめ',
     chatAddTo: (ai: string) => `${ai} に入れる`,
     chatAddedTo: (ai: string, place: string) => `${ai} · ${place}に入れました`,
     chatEditSay: {
@@ -1484,6 +1487,7 @@ export const UI = {
     chatSend: '发送',
     chatThinking: '思考中…',
     chatSuggest: '这样放进去应该可以。',
+    chatAdvice: '建议',
     chatAddTo: (ai: string) => `放进 ${ai}`,
     chatAddedTo: (ai: string, place: string) => `已放进 ${ai} · ${place}`,
     chatEditSay: {

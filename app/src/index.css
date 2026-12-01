@@ -1664,6 +1664,20 @@ button.hw-existing-text:hover b {
   line-height: 1.55;
   word-break: keep-all;
 }
+.hw-chat-advice {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--hw-green);
+  border-radius: 6px;
+  background: var(--hw-tint);
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.hw-chat-advice strong {
+  margin-right: 4px;
+  font-weight: 600;
+}
 .hw-chat-rule-note {
   font-size: 13px;
   color: var(--hw-soft);

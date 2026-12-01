@@ -37,16 +37,18 @@ export type Known = Target & { ref: string; place: string; health?: string; trou
 /** A place a rule can go: `ref` "g" is everywhere, "p1" a project, "t1" a terminal (which belongs to one AI). */
 export type PlaceOpt = { ref: string; scope: Scope; key: string; words: string; agent?: Agent }
 
-/** What one sentence turned into. */
+/** What one sentence turned into. `advice`: where the rules would fit better, or what they overlap, shown on the card. */
 export type Understood =
-  | { ok: true; action: 'add'; rule: Rule; place?: PlaceOpt }
-  /** each `item` is that rule after the change; `to` where they end up (null: each one's own AI or place) */
-  | { ok: true; action: 'change'; changes: { target: Known; item: Item }[]; to: { agent: Agent | null; place: PlaceOpt | null } }
-  /** rules found, shown as a list to act on one by one or by the next sentence */
-  | { ok: true; action: 'find'; targets: Known[] }
-  /** `to.agent` null: each one's own AI; `to.place` null: each one's own place */
-  | { ok: true; action: 'copy'; targets: Known[]; to: { agent: Agent | null; place: PlaceOpt | null } }
-  | { ok: true; action: 'off' | 'on' | 'delete'; targets: Known[] }
+  | ({ advice?: string } & (
+      | { ok: true; action: 'add'; rule: Rule; place?: PlaceOpt }
+      /** each `item` is that rule after the change; `to` where they end up (null: each one's own AI or place) */
+      | { ok: true; action: 'change'; changes: { target: Known; item: Item }[]; to: { agent: Agent | null; place: PlaceOpt | null } }
+      /** rules found, shown as a list to act on one by one or by the next sentence */
+      | { ok: true; action: 'find'; targets: Known[] }
+      /** `to.agent` null: each one's own AI; `to.place` null: each one's own place */
+      | { ok: true; action: 'copy'; targets: Known[]; to: { agent: Agent | null; place: PlaceOpt | null } }
+      | { ok: true; action: 'off' | 'on' | 'delete'; targets: Known[] }
+    ))
   | { ok: false; say: string }
 
 export const ACTIONS = ['add', 'find', 'change', 'copy', 'off', 'on', 'delete'] as const
@@ -99,7 +101,9 @@ export function schemaFor(moments: readonly Moment[], extra: readonly string[] =
   })
 }
 
-const LANG_NAME: Record<string, string> = { en: 'English', ko: 'Korean', ja: 'Japanese', zh: 'Chinese' }
+type Recent = { said: string; refs: readonly string[]; advice?: string }
+
+const LANG_NAME: Record<string, string> ={ en: 'English', ko: 'Korean', ja: 'Japanese', zh: 'Chinese' }
 
 export function systemFor(o: {
   agent: Agent
@@ -111,8 +115,8 @@ export function systemFor(o: {
   places?: readonly PlaceOpt[]
   /** the ref of the place picked in the window */
   here?: string
-  /** what the person said just before, and the rules on the card it left on screen (refs, in order) */
-  recent?: { said: string; refs: readonly string[] }
+  /** what the person said just before, the rules on the card it left on screen (refs, in order), and the advice on it */
+  recent?: Recent
 }): string {
   const ai = o.agent === 'codex' ? 'Codex' : 'Claude Code'
   const both = o.agent === 'claude' && o.moments.some(m => m.codex)
@@ -136,16 +140,30 @@ What can go in:
 - "once": true only if the person wants it once per chat.
 - "scope": "global" when the wish is about the person (language, tone, notifications); "here" when it is about this project (its tests, lint, rules).
 
+Where it goes: words put in fill the AI's context each time they go in, and a context crowded with repeated rules follows each of them less well. Pick the moment that puts it in the fewest times and still works:
+- Words that hold for the whole chat and do not depend on what just happened (a language, where files go, which skill or source to use for a kind of question, git habits): SessionStart. They go in once when a chat starts and again after it is compacted, so they cost nothing per message.
+- Words about how to answer every message, which slip in a long chat (tone, length, format), or that react to what the person just wrote: UserPromptSubmit, which goes in with every message. Keep them short.
+- Words about one kind of tool use: PreToolUse (before it, to stop or steer it) or PostToolUse (after it, to react), always with "tools" set. Words at a tool moment with "tools" "" go in at every tool call; when the tools cannot be named (anything that might make an image), use SessionStart instead.
+- A condition in the words ("when I ask about X") should be narrow and concrete, so the AI can tell when it applies; say what it does not cover when that is easy to mix up.
+- Place: a wish about the person goes in everywhere, once. A copy in a project wins over the one everywhere at that moment there, so changing the one everywhere no longer reaches that project; a project gets only what is about that project.
+
 Examples:
 - "don't say it's done before the tests pass" -> Stop, command "npm test", onFail, scope here.
-- "always answer in Korean" -> UserPromptSubmit, text "한국어로 답해 줘.", scope global.
+- "always answer in Korean" -> SessionStart, text "한국어로 답해 줘.", scope global.
+- "answer bluntly, no flattery" -> UserPromptSubmit, text "Answer coldly and objectively, without flattery.", scope global.
+- "put the images you make on my Desktop" -> SessionStart, text "Move images you make to the Desktop.", scope global.
 - "explain why before deleting anything" -> PreToolUse, tools "Bash", text "Before a command that deletes or overwrites, say why first.", scope global.
 - "lint files right after editing them" -> PostToolUse, tools "Edit, Write", command "npm run lint", onFail, scope here.
 - "tell me with a sound when you're done" -> Stop, command "say done" (macOS), onFail, scope global.
 - "show me the branch status when a chat starts" -> SessionStart, command "git status -sb", always, scope here.
 
 ${edits ? editPart(o.known ?? [], o.places ?? [], o.here ?? '', o.recent) : ''}
-Write "text", "why" and "say" in ${LANG_NAME[o.lang] ?? 'English'}. "why" is one short sentence saying why this moment fits. If no rule can do what the person asks, answer ok false with a short "say" explaining what hoochi can do instead, and fill the other fields with any valid value. Otherwise ok true and "say" "".`
+Write "text", "why" and "say" in ${LANG_NAME[o.lang] ?? 'English'}. "why" is one short sentence saying why this moment fits. If no rule can do what the person asks, answer ok false with a short "say" explaining what hoochi can do instead, and fill the other fields with any valid value. Otherwise ok true, and "say" is your advice, shown on the card as a recommendation before the person presses its button: "" unless there is something the person should hear before acting, and never a report of what the card does (nothing is done yet). Advise, in one or two short sentences, when the moment or place the person named goes in more often or works worse than another (do what they asked, and say where it would fit better and why), or when a rule already put in says the same or the opposite (name it by what it does, and suggest changing that one instead).${
+    edits
+      ? `
+A question where rules should go, or whether the rules put in are in the right places ("where should this go?", "are my rules well placed?"), changes nothing: answer "find", "targets" the rules that would fit better elsewhere (or the ones asked about), and "say" a short recommendation for each, by what it does (which moment and place, and why). The person can then say "do that", and that is a "change" (or a "delete" of copies) as advised. For a new wish asked that way, answer "add" with the moment you recommend.`
+      : ''
+  }`
 }
 
 const AI_NAME: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex' }
@@ -173,7 +191,7 @@ function editPart(
   known: readonly Known[],
   places: readonly PlaceOpt[],
   here: string,
-  recent?: { said: string; refs: readonly string[] },
+  recent?: Recent,
 ): string {
   const rules = known.length ? known.map(knownLine).join('\n') : '(none yet)'
   const where = places.map(p => `${p.ref}: ${p.words}${p.agent ? ` (a ${AI_NAME[p.agent]} chat; only ${AI_NAME[p.agent]} rules go here)` : ''}`).join('\n')
@@ -190,7 +208,7 @@ ${
         recent.refs.length
           ? `\nThe card it left on screen shows these rules, in this order: ${recent.refs.map((r, i) => `${i + 1}. ${r}`).join(', ')}. When the person says "it", "that one", "them", "all of these", "the second one" and the like, they mean these.`
           : ''
-      }\n`
+      }${recent.advice ? `\nThe card advised: "${clip(recent.advice, 600)}" When the person says "do that" or the like, they mean this advice.` : ''}\n`
     : ''
 }
 "action" says what to do:
@@ -263,20 +281,21 @@ export function interpret(
   const action = ACTIONS.find(x => x === a.action) ?? 'add'
   const place = o.places.find(p => p.ref === a.place) ?? null
   const agent: Agent | null = a.agent === 'claude' || a.agent === 'codex' ? a.agent : null
+  const say = typeof a.say === 'string' ? a.say : ''
+  const advised = say.trim() ? { advice: say.trim() } : {}
   if (action === 'add') {
     const r = ruleOf(a, o.moments, o.skills)
-    return r.ok ? { ok: true, action, rule: r.rule, ...(place ? { place } : {}) } : r
+    return r.ok ? { ok: true, action, rule: r.rule, ...(place ? { place } : {}), ...advised } : r
   }
   const listed = Array.isArray(a.targets) ? a.targets.filter((x): x is string => typeof x === 'string') : []
   const changeRefs = Array.isArray(a.changes) ? (a.changes as { ref?: unknown }[]).map(c => c?.ref).filter((x): x is string => typeof x === 'string') : []
   const refs = [...listed, ...changeRefs]
   const targets = o.known.filter(k => refs.includes(k.ref))
-  const say = typeof a.say === 'string' ? a.say : ''
   if (targets.length === 0) return { ok: false, say }
-  if (action === 'off' || action === 'on' || action === 'delete' || action === 'find') return { ok: true, action, targets }
+  if (action === 'off' || action === 'on' || action === 'delete' || action === 'find') return { ok: true, action, targets, ...advised }
   if (action === 'copy') {
     if (!place && !agent) return { ok: false, say }
-    return { ok: true, action, targets, to: { agent, place } }
+    return { ok: true, action, targets, to: { agent, place }, ...advised }
   }
   // change: each rule's words (unless they are skill rules), checked for the AI it ends up with
   const entries = Array.isArray(a.changes) ? (a.changes as (Partial<Rule> & { ref?: string })[]) : []
@@ -296,7 +315,7 @@ export function interpret(
     return [{ target, item: fit.item }]
   })
   if (changes.length === 0) return { ok: false, say }
-  return { ok: true, action, changes, to: { agent, place } }
+  return { ok: true, action, changes, to: { agent, place }, ...advised }
 }
 
 /** Tool names as the hooks compare them: comma-separated ("Edit|Write" too, as a matcher writes it). */
@@ -397,7 +416,7 @@ const RECIPES: Recipe[] = [
   {
     words: /한국어|korean|英語|영어로|english|日本語|中文|chinese|japanese/i,
     rule: {
-      event: 'UserPromptSubmit',
+      event: 'SessionStart',
       kind: 'text',
       command: '',
       skill: '',
@@ -408,10 +427,10 @@ const RECIPES: Recipe[] = [
       text: { ko: '한국어로 답해 줘.', en: 'Please answer in English.', ja: '日本語で答えてください。', zh: '请用中文回答。' },
     },
     why: {
-      ko: '메시지를 보낼 때마다 함께 가서, 매번 말하지 않아도 돼요.',
-      en: 'It goes with every message you send, so you never have to say it again.',
-      ja: 'メッセージを送るたびに一緒に届くので、毎回言わなくて済みます。',
-      zh: '每次发消息都会一起带上，不用每次再说。',
+      ko: '대화를 시작할 때 한 번, 압축된 뒤에 다시 들어가서, 메시지마다 같은 말이 쌓이지 않아요.',
+      en: 'It goes in once when a chat starts and again after it is compacted, so it does not pile up with every message.',
+      ja: '会話の始めに一度、圧縮のあとにもう一度入るので、メッセージごとに同じ言葉が積み重なりません。',
+      zh: '对话开始时放一次，压缩后再放一次，不会每条消息都重复堆积。',
     },
   },
   {

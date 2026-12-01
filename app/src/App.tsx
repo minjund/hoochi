@@ -814,7 +814,7 @@ export default function App() {
     const here = opts.find(p => scopeReady && p.scope === scope && p.key === key)?.ref ?? 'g'
     const last = exchanges[exchanges.length - 1]
     const shown = onLastCard(known)
-    const recent = last ? { said: last.said, refs: shown.map(k => k.ref) } : undefined
+    const recent = last ? { said: last.said, refs: shown.map(k => k.ref), ...(last.advice ? { advice: last.advice } : {}) } : undefined
     try {
       const answer = await askClaude(
         systemFor({ agent: 'claude', moments: momentList, skills: skillNames, lang, known, places: opts, here, recent }),
@@ -885,11 +885,12 @@ export default function App() {
         xs.map(x => {
           if (x.id !== id) return x
           if (!u.ok) return { ...x, state: 'unclear', say: u.say }
+          const advice = u.advice ? { advice: u.advice } : {}
           if (u.action === 'add')
-            return { ...x, state: 'rule', rule: u.rule, at: u.place, place: placeWords(placeOfRule(u.rule, 'claude', u.place)), fallback: u.fallback }
-          if (u.action === 'find') return { ...x, state: 'find', found: u.targets, fallback: u.fallback }
+            return { ...x, state: 'rule', rule: u.rule, at: u.place, place: placeWords(placeOfRule(u.rule, 'claude', u.place)), fallback: u.fallback, ...advice }
+          if (u.action === 'find') return { ...x, state: 'find', found: u.targets, fallback: u.fallback, ...advice }
           const edit = editOf(u)
-          return edit ? { ...x, state: 'edit', edit, fallback: u.fallback } : { ...x, state: 'unclear', say: t.chatCopyNone }
+          return edit ? { ...x, state: 'edit', edit, fallback: u.fallback, ...advice } : { ...x, state: 'unclear', say: u.advice ?? t.chatCopyNone }
         }),
       ),
     )
