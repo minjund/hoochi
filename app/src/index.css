@@ -2760,3 +2760,53 @@ button.hw-existing-text:hover b {
 .hw-rl-ways + .hw-rl-picture {
   margin-top: 0;
 }
+
+/* ---------- popups look like popups: a card over the dimmed page, never filling the window ---------- */
+.hw-modal {
+  padding: clamp(28px, 8vh, 72px) clamp(16px, 6vw, 48px);
+  background: rgba(20, 22, 26, 0.42);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: hw-modal-fade 140ms ease-out;
+}
+.dark .hw-modal {
+  background: rgba(0, 0, 0, 0.55);
+}
+.hw-modal > .hw-modal-card,
+.hw-modal > .hw-pick-card,
+.hw-modal > .hw-send-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: min(100%, 740px);
+  border-radius: 16px;
+  border: 1px solid var(--hw-line-strong);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.12);
+  animation: hw-modal-rise 160ms ease-out;
+}
+/* the moment picker is centred too, sized to what it holds */
+.hw-pick {
+  place-items: center;
+}
+/* the send sheet stays at the bottom, as a sheet that floats above it */
+.hw-send > .hw-send-card {
+  max-height: min(100%, 640px);
+}
+@keyframes hw-modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hw-modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-modal,
+  .hw-modal > * {
+    animation: none;
+  }
+}

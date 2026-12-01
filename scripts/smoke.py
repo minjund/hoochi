@@ -228,19 +228,31 @@ def records(path: str) -> list[dict]:
     return out
 
 
+def prompts_in(recs: list[dict]) -> list[str]:
+    """What was typed, in order (not tool results, not notices hoochi or the engine sent)."""
+    return [m['content'] for d in recs if d.get('type') == 'user'
+            and isinstance((m := d.get('message') or {}).get('content'), str)
+            and not m['content'].startswith(('<task-notification>', 'The hoochi plugin sent a message'))]
+
+
 def answers(recs: list[dict]) -> list[str]:
-    """The text of each finished answer, in order: an answer spans several records."""
-    out, text = [], ''
+    """For each typed prompt answered, its answer's text: an answer spans several records (its
+    thinking and its text can each end with end_turn), so they are joined until the next prompt."""
+    out: list[str] = []
+    text, done = '', False
     for d in recs:
         m = d.get('message') or {}
-        if d.get('type') == 'user' and isinstance(m.get('content'), str):
-            text = ''
+        if d.get('type') == 'user' and isinstance(m.get('content'), str) and not m['content'].startswith('<task-notification>'):
+            if done:
+                out.append(text)
+            text, done = '', False
         if d.get('type') != 'assistant':
             continue
         text += ''.join(b.get('text', '') for b in m.get('content', []) if isinstance(b, dict) and b.get('type') == 'text')
         if m.get('stop_reason') == 'end_turn':
-            out.append(text)
-            text = ''
+            done = True
+    if done:
+        out.append(text)
     return out
 
 
@@ -309,6 +321,9 @@ def claude(r: Report, tmp: str) -> None:
         ]
         for i, text in enumerate(prompts, 1):
             p.type(text)
+            # A prompt typed while the chat handles a notice can be lost: type it once more.
+            if not wait_for(lambda: (t := transcript()) is not None and text in prompts_in(records(t)), 20, p):
+                p.type(text)
             done = wait_for(lambda: (t := transcript()) is not None and len(answers(records(t))) >= i, TURN_TIMEOUT, p)
             if not r.check('claude', done, f'prompt {i} answered'):
                 r.note('claude', p.screen()[-800:])
