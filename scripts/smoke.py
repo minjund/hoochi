@@ -384,6 +384,15 @@ def codex_config(dest: str) -> None:
             mine = tomllib.load(f)
     except (OSError, tomllib.TOMLDecodeError):
         mine = {}
+    # A model this Codex cannot use (the Codex app may set a newer one) fails every chat before
+    # anything of hoochi's is checked, so it takes the first one this Codex lists instead.
+    try:
+        with open(os.path.join(HOME, '.codex', 'models_cache.json'), 'rb') as f:
+            usable = [m.get('slug') for m in json.load(f).get('models', []) if m.get('visibility') == 'list']
+    except (OSError, ValueError, AttributeError):
+        usable = []
+    if usable and 'model_provider' not in mine and mine.get('model') not in usable:
+        mine = {**mine, 'model': usable[0]}
     lines = [f'{k} = {json.dumps(mine[k])}' for k in ('model', 'model_provider', 'model_reasoning_effort')
              if isinstance(mine.get(k), str)]
     provider = mine.get('model_provider')
