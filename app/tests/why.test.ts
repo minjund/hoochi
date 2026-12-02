@@ -167,6 +167,16 @@ test('the other hooks at the same moment say whether it is this hook or Claude C
   assert.equal(peersOf(hook, [hook, { ...other, async: true }, { ...other, off: true }], stats).others, 0)
 })
 
+test('a run the computer slept through is no failure: the checks go by the runs before it', () => {
+  const hook = { event: 'SessionStart', matcher: '', off: false, command: 'sync', timeout: 20 }
+  const asleep = run({ at: 9, event: 'SessionStart', result: 'slept', exit: undefined, ms: 925_222, limitMs: 20_000 })
+  const ok = run({ at: 5, event: 'SessionStart', ms: 161 })
+  const why = whyOutside('claude', hook, { activity: alive, runs: [asleep, ok] })
+  assert.equal(why.verdict, 'working')
+  assert.deepEqual(why.steps.find(s => s.check.key === 'slept')?.check, { key: 'slept', run: { at: 9, ms: 925_222 }, n: 1, limitMs: 20_000 })
+  assert.equal(isTrouble(whyOutside('claude', hook, { activity: alive, runs: [asleep] })), false)
+})
+
 test('a hook whose slow runs take most of its limit is worth a look before it is cut', () => {
   const hook = { event: 'SessionStart', matcher: '', off: false, command: 'sync', timeout: 20 }
   const ok = run({ at: 9, event: 'SessionStart', ms: 375 })

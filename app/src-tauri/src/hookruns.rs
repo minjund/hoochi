@@ -183,6 +183,12 @@ pub fn run_of(line: &str) -> Option<Value> {
     }
     if let Some(limit) = a.get("timeoutMs").and_then(Value::as_u64) {
         run["limitMs"] = json!(limit);
+        // Claude Code cuts a hook at its limit, so a run on record far past it was a run whose clock
+        // kept going while the computer slept (a chat started in a dark wake, then the lid stayed
+        // shut): not this hook failing.
+        if result == "timeout" && slept(a.get("durationMs").and_then(Value::as_u64), limit) {
+            run["result"] = json!("slept");
+        }
     }
     if result != "ok" {
         let out = [s(a, "stderr"), s(a, "stdout")].into_iter().find(|t| !t.trim().is_empty()).unwrap_or_default();
@@ -192,6 +198,15 @@ pub fn run_of(line: &str) -> Option<Value> {
     }
     Some(run)
 }
+
+/// Whether a run cut at `limit` took so much longer that the computer was asleep through it.
+pub fn slept(ms: Option<u64>, limit: u64) -> bool {
+    ms.is_some_and(|ms| ms >= limit.saturating_add(SLEPT_MS))
+}
+
+/// How far past its limit a cut run must go to have slept through it: Claude Code ends a hook within
+/// seconds of its limit (a busy computer: 3 s), so a minute more is no slow hook.
+const SLEPT_MS: u64 = 60_000;
 
 /// The newest transcripts: `<projects>/<folder>/<session>.jsonl`, written to lately.
 fn transcripts(projects: &Path) -> Vec<PathBuf> {
@@ -263,8 +278,9 @@ fn percentile(sorted: &[u64], p: f64) -> u64 {
 }
 
 /// Each hook's week in numbers, by (event, command): failures (an exit other than 0 or 2, or a
-/// timeout), timeouts, in how many chats, the failures of each of the last 7 days (oldest first),
-/// and how long its recorded runs took (timeouts and cancels left out: they took the limit).
+/// timeout), timeouts, runs the computer slept through (`slept`, not failures), in how many chats, the
+/// failures of each of the last 7 days (oldest first), and how long its recorded runs took
+/// (timeouts, cancels and slept runs left out: they took the limit or the sleep).
 pub fn stats_of(runs: &[Value], now: u64) -> Vec<Value> {
     let mut by: HashMap<(String, String), Vec<&Value>> = HashMap::new();
     for r in runs {
@@ -290,7 +306,7 @@ pub fn stats_of(runs: &[Value], now: u64) -> Vec<Value> {
             let all_chats: HashSet<&str> = rs.iter().filter_map(|r| r["session"].as_str()).collect();
             let mut ms: Vec<u64> = rs
                 .iter()
-                .filter(|r| !matches!(result(r).as_str(), "timeout" | "cancelled"))
+                .filter(|r| !matches!(result(r).as_str(), "timeout" | "cancelled" | "slept"))
                 .filter_map(|r| r["ms"].as_u64())
                 .collect();
             ms.sort_unstable();
@@ -299,7 +315,7 @@ pub fn stats_of(runs: &[Value], now: u64) -> Vec<Value> {
             json!({
                 "event": event, "command": command,
                 "runs": rs.len(), "ok": count("ok") + count("blocked"),
-                "fails": fails.len(), "timeouts": count("timeout"), "cancelled": count("cancelled"),
+                "fails": fails.len(), "timeouts": count("timeout"), "cancelled": count("cancelled"), "slept": count("slept"),
                 "fails24": fails.iter().filter(|r| now.saturating_sub(at(r)) < DAY_MS).count(),
                 "chats": chats.len(), "allChats": all_chats.len(),
                 "days": days,
@@ -366,6 +382,12 @@ mod tests {
 
         let slow = run_of(&line(json!({ "type": "hook_cancelled", "hookName": "SessionStart:clear", "hookEvent": "SessionStart", "command": "slow", "durationMs": 20123, "timedOut": true, "timeoutMs": 20000 }))).unwrap();
         assert_eq!((slow["result"].as_str(), slow["limitMs"].as_u64()), (Some("timeout"), Some(20000)));
+        // 925 s on a 20 s limit: the computer slept through it (Claude Code cuts at the limit)
+        let asleep = run_of(&line(json!({ "type": "hook_cancelled", "hookName": "SessionStart:startup", "hookEvent": "SessionStart", "command": "sync", "durationMs": 925222, "timedOut": true, "timeoutMs": 20000 }))).unwrap();
+        assert_eq!(asleep["result"].as_str(), Some("slept"));
+        assert!(!slept(Some(45_000), 20_000), "a slow hook cut a little late is still a timeout");
+        assert!(!slept(Some(70_000), 60_000));
+        assert!(slept(Some(925_241), 600_000), "a long limit slept through too");
 
         let blocked = run_of(&line(json!({ "type": "hook_blocking_error", "hookName": "PreToolUse:Bash", "hookEvent": "PreToolUse", "command": "guard", "exitCode": 2, "stderr": "no rm -rf" }))).unwrap();
         assert_eq!(blocked["result"], "blocked");
@@ -408,9 +430,11 @@ mod tests {
             run(30, "error", "a", Some(300)),
             run(50, "ok", "c", Some(100)),
             run(60, "ok", "c", Some(500)),
+            run(3, "slept", "d", Some(925_000)),
         ];
         let s = &stats_of(&runs, now)[0];
         assert_eq!((s["fails"].as_u64(), s["timeouts"].as_u64(), s["fails24"].as_u64(), s["chats"].as_u64()), (Some(3), Some(2), Some(2), Some(2)));
+        assert_eq!(s["slept"].as_u64(), Some(1), "a run the computer slept through is no failure, and takes no time of its own");
         assert_eq!(s["days"], json!([0, 0, 0, 0, 0, 1, 2]));
         // Timeouts took the limit, not their own time: left out of how long it takes.
         assert_eq!((s["timed"].as_u64(), s["max"].as_u64(), s["limitMs"].as_u64()), (Some(3), Some(500), Some(20000)));

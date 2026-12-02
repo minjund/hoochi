@@ -56,6 +56,8 @@ export type Check =
   | { key: 'broken'; run: Run }
   | { key: 'timeout'; run: Run; limitMs?: number }
   | { key: 'cancelled'; run: Run }
+  /** cut far past its limit: the computer slept while it ran (no failure of the hook); n: how many such runs */
+  | { key: 'slept'; run: Run; n: number; limitMs?: number }
   /** an outside hook that ended with 2: it stopped Claude on purpose */
   | { key: 'blocked-on-purpose'; run: Run }
   | { key: 'not-run' }
@@ -280,7 +282,7 @@ export type RecordedRun = {
   event: string
   on: string
   command: string
-  result: 'ok' | 'error' | 'blocked' | 'timeout' | 'cancelled'
+  result: 'ok' | 'error' | 'blocked' | 'timeout' | 'cancelled' | 'slept'
   exit?: number
   ms?: number
   limitMs?: number
@@ -362,7 +364,10 @@ export function whyOutside(
   if (seen) add('ok', { key: 'came', at: seen.at, tools: seen.tools })
   const slot = slotOf(hook.event, agent)
   const m = hook.matcher.trim()
-  const mine = agent === 'claude' ? runsOf(hook, o.runs) : []
+  const recorded = agent === 'claude' ? runsOf(hook, o.runs) : []
+  // A run the computer slept through says nothing of the hook: the checks go by the others.
+  const slept = recorded.filter(r => r.result === 'slept')
+  const mine = recorded.filter(r => r.result !== 'slept')
   if (slot?.hasTools && m !== '' && m !== '*') {
     const came = [...new Set([...(seen?.tools ?? []), ...o.runs.filter(r => r.event === hook.event && r.on).map(r => r.on)])]
     const hit = came.some(t => matcherMatches(m, t)) || mine.length > 0
@@ -396,6 +401,7 @@ export function whyOutside(
       add('idle', { key: 'failed-before', run: asRun(fails[0]), fails: fails.length, runs: mine.length })
     if (w && w.fails > 0) add('idle', { key: 'week', w })
   }
+  if (slept.length > 0) add('idle', { key: 'slept', run: asRun(slept[0]), n: slept.length, limitMs: slept[0].limitMs })
   if (w && w.timed > 0) {
     const took = tookStep(w.max, limitMs, w.timed, w.p50, w.p90)
     if (took) steps.push(took)

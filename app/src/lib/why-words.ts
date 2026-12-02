@@ -200,6 +200,7 @@ function en(c: Check, h: WhyHelp): string {
     case 'broken': return `${cap(h.ago(c.run.at))} it could not run: ${c.run.error ?? ''}`
     case 'timeout': return `${cap(h.ago(c.run.at))} it did not finish in time${c.limitMs ? ` (${secs(c.limitMs)} limit)` : ''}.`
     case 'cancelled': return `${cap(h.ago(c.run.at))} it was cancelled before it finished.`
+    case 'slept': return `${cap(h.ago(c.run.at))} it was cut after ${secs(c.run.ms)}${c.limitMs ? ` on a ${secs(c.limitMs)} limit` : ''}: the computer was asleep while it ran (a chat started as it woke for a moment), so it is not counted as a failure${c.n > 1 ? ` (${c.n} times in 3 days)` : ''}.`
     case 'blocked-on-purpose': return `${cap(h.ago(c.run.at))} it ended with 2: it stopped Claude on purpose.`
     case 'not-run': return "It hasn't run yet."
     case 'no-record': return "Claude Code's records of the last 3 days show no run of it (it does not record every kind of hook, async ones among them)."
@@ -259,6 +260,7 @@ function ko(c: Check, h: WhyHelp): string {
     case 'broken': return `${h.ago(c.run.at)} 실행하지 못했어요: ${c.run.error ?? ''}`
     case 'timeout': return `${h.ago(c.run.at)} 시간 안에 끝나지 않았어요${c.limitMs ? ` (한도 ${secs(c.limitMs)})` : ''}.`
     case 'cancelled': return `${h.ago(c.run.at)} 끝나기 전에 취소됐어요.`
+    case 'slept': return `${h.ago(c.run.at)} ${c.limitMs ? `한도 ${secs(c.limitMs)}인데 ` : ''}${secs(c.run.ms)} 만에 끊겼어요. 실행 중에 컴퓨터가 잠들어 있었던 거라(잠깐 깨어난 사이 대화가 시작됨) 실패로 세지 않아요${c.n > 1 ? ` (3일 동안 ${c.n}번)` : ''}.`
     case 'blocked-on-purpose': return `${h.ago(c.run.at)} exit 2로 끝났어요. Claude를 일부러 멈춘 거예요.`
     case 'not-run': return '아직 안 돌았어요.'
     case 'no-record': return '최근 3일 Claude Code 기록에 실행한 흔적이 없어요 (비동기 훅처럼 기록을 남기지 않는 훅도 있어요).'
@@ -316,6 +318,7 @@ function ja(c: Check, h: WhyHelp): string {
     case 'broken': return `${h.ago(c.run.at)}に実行できませんでした: ${c.run.error ?? ''}`
     case 'timeout': return `${h.ago(c.run.at)}に時間内に終わりませんでした${c.limitMs ? `（上限 ${secs(c.limitMs)}）` : ''}。`
     case 'cancelled': return `${h.ago(c.run.at)}に終わる前に取り消されました。`
+    case 'slept': return `${h.ago(c.run.at)}、${c.limitMs ? `上限 ${secs(c.limitMs)} のところ ` : ''}${secs(c.run.ms)} で打ち切られました。実行中にコンピュータがスリープしていた（一瞬起きた間に会話が始まった）ので、失敗には数えません${c.n > 1 ? `（3日で${c.n}回）` : ''}。`
     case 'blocked-on-purpose': return `${h.ago(c.run.at)}に 2 で終わりました。わざと Claude を止めたものです。`
     case 'not-run': return 'まだ動いていません。'
     case 'no-record': return 'ここ 3 日の Claude Code の記録に実行の跡がありません（非同期のフックなど、記録が残らないものもあります）。'
@@ -373,6 +376,7 @@ function zh(c: Check, h: WhyHelp): string {
     case 'broken': return `${h.ago(c.run.at)}没能运行：${c.run.error ?? ''}`
     case 'timeout': return `${h.ago(c.run.at)}没能在时限内结束${c.limitMs ? `（上限 ${secs(c.limitMs)}）` : ''}。`
     case 'cancelled': return `${h.ago(c.run.at)}在结束前被取消了。`
+    case 'slept': return `${h.ago(c.run.at)}${c.limitMs ? `上限 ${secs(c.limitMs)}，却` : ''}在 ${secs(c.run.ms)} 后被中止：运行时电脑处于睡眠（短暂唤醒时开始了对话），所以不算失败${c.n > 1 ? `（3 天内 ${c.n} 次）` : ''}。`
     case 'blocked-on-purpose': return `${h.ago(c.run.at)}以 2 结束，是故意让 Claude 停下的。`
     case 'not-run': return '还没运行过。'
     case 'no-record': return '最近 3 天的 Claude Code 记录里没有它运行的痕迹（异步钩子等有些钩子不会留下记录）。'

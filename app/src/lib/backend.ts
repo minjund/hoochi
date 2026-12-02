@@ -364,8 +364,8 @@ export type HookRun = {
   on: string
   /** its command as written (or the line it shows while running) */
   command: string
-  /** ok · error (ended with another code than 0 or 2) · blocked (ended with 2: it stopped Claude on purpose) · timeout · cancelled */
-  result: 'ok' | 'error' | 'blocked' | 'timeout' | 'cancelled'
+  /** ok · error (ended with another code than 0 or 2) · blocked (ended with 2: it stopped Claude on purpose) · timeout · cancelled · slept (cut far past its limit: the computer slept through it) */
+  result: 'ok' | 'error' | 'blocked' | 'timeout' | 'cancelled' | 'slept'
   exit?: number
   ms?: number
   limitMs?: number
