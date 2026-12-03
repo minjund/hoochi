@@ -1,6 +1,6 @@
 [package]
 name = "hoochi"
-version = "0.1.55"
+version = "0.1.56"
 description = "Sandwich anything around Claude Code's lifecycle"
 authors = ["minjund"]
 license = "MIT"

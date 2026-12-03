@@ -194,6 +194,18 @@ class Pty:
     def screen(self) -> str:
         return ANSI.sub(b'', self.out).decode('utf8', 'replace')
 
+    # Claude Code's own onboarding dialogs (not hoochi's): they take the keys a prompt is typed with.
+    DIALOGS = ('Teach auto mode about your environment?', 'You already have auto-mode entries')
+
+    def dismiss(self) -> None:
+        """Press Esc on a Claude Code onboarding dialog that came up since the last look."""
+        seen = getattr(self, 'seen', 0)
+        text = ANSI.sub(b'', self.out[seen:]).decode('utf8', 'replace').replace(' ', '')
+        self.seen = len(self.out)
+        if any(d.replace(' ', '') in text for d in self.DIALOGS):
+            os.write(self.fd, b'\x1b')
+            self.pump(1)
+
     def stop(self) -> None:
         try:
             os.write(self.fd, b'/exit\r')
@@ -262,6 +274,7 @@ def wait_for(pred, seconds: float, p: Pty) -> bool:
         if pred():
             return True
         p.pump(1)
+        p.dismiss()
     return pred()
 
 
