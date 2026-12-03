@@ -52,6 +52,35 @@ export function hiddenHere(
     .filter(h => h.items.length > 0)
 }
 
+/**
+ * What putting `items` in `place` would take away from chats there: for each moment this place
+ * does not decide yet, the switched-on items of the broader place that decides it now (a
+ * terminal's project, else everywhere). Once the new item is in, the narrowest place wins, so
+ * those stop going in here. Items the same as one coming in are not lost; nothing is lost when
+ * the place already decides the moment or is everywhere.
+ */
+export function wouldHide(
+  config: Config,
+  who: Agent,
+  place: PlaceRef,
+  terminalProject: string,
+  items: readonly Item[],
+): { place: PlaceRef; items: Item[] }[] {
+  const at = (p: PlaceRef, event: string) => listOf(config[who], p.scope, p.key).filter(i => i.event === event && itemFilled(i))
+  const lost = new Map<string, { place: PlaceRef; items: Item[] }>()
+  for (const event of new Set(items.filter(itemFilled).map(i => i.event))) {
+    if (at(place, event).length > 0) continue
+    const decides = broaderThan(place.scope, terminalProject).find(p => at(p, event).length > 0)
+    if (!decides) continue
+    const coming = items.filter(i => i.event === event)
+    const gone = at(decides, event).filter(i => i.enabled && !coming.some(c => sameItem(c, i)))
+    if (gone.length === 0) continue
+    const k = `${decides.scope}:${decides.key}`
+    lost.set(k, { place: decides, items: [...(lost.get(k)?.items ?? []), ...gone] })
+  }
+  return [...lost.values()]
+}
+
 /** Whether every one of `items` is already in `place`. */
 export function hasAll(config: Config, who: Agent, place: PlaceRef, items: readonly Item[]): boolean {
   const there = listOf(config[who], place.scope, place.key)

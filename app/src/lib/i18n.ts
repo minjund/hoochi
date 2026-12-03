@@ -361,6 +361,10 @@ export const UI = {
     chatCopyNone: 'There is nowhere new to put it: it is already there, or that AI has no such moment.',
     chatNoMoment: (ai: string) => `${ai} has no such moment, so it can't go in there.`,
     chatNoWords: (ai: string) => `Words don't reach ${ai} at this moment, so it can't go in there.`,
+    hidesWider: (where: string, n: number, names: string) =>
+      `Putting it here takes this moment over from ${where}: its ${n === 1 ? 'rule' : `${n} rules`} (${names}) will no longer go in here, since only the narrowest place's rules go in.`,
+    sendHides: (place: string, where: string, n: number, names: string) =>
+      `${place}: ${where}'s ${n === 1 ? 'rule' : `${n} rules`} for this moment (${names}) will no longer go in there.`,
     chatEdit: 'Adjust',
     chatNotUnderstood: "I couldn't turn that into a rule. Try saying what you want, like the examples, or pick a moment yourself.",
     chatPickMoment: 'Pick a moment',
@@ -737,6 +741,10 @@ export const UI = {
     chatCopyNone: '새로 넣을 곳이 없어요. 이미 그곳에 있거나, 그 AI에는 이 순간이 없어요.',
     chatNoMoment: (ai: string) => `${ai}에는 이 순간이 없어서 넣을 수 없어요.`,
     chatNoWords: (ai: string) => `이 순간에는 ${ai}에게 말이 닿지 않아서 넣을 수 없어요.`,
+    hidesWider: (where: string, n: number, names: string) =>
+      `여기에 넣으면 이 순간은 '${where}' 대신 여기 규칙만 들어가요. '${where}'의 규칙 ${n}개(${names})가 여기서는 빠져요.`,
+    sendHides: (place: string, where: string, n: number, names: string) =>
+      `${place}: 이 순간의 '${where}' 규칙 ${n}개(${names})가 거기서는 빠져요.`,
     chatEdit: '고치기',
     chatNotUnderstood: '규칙으로 바꾸지 못했어요. 예시처럼 바라는 걸 써 보시거나, 순간을 직접 골라 보세요.',
     chatPickMoment: '순간 직접 고르기',
@@ -1126,6 +1134,10 @@ export const UI = {
     chatCopyNone: '新しく入れる場所がありません。すでにそこにあるか、その AI にはこの瞬間がありません。',
     chatNoMoment: (ai: string) => `${ai} にはこの瞬間がないので入れられません。`,
     chatNoWords: (ai: string) => `この瞬間は ${ai} に言葉が届かないので入れられません。`,
+    hidesWider: (where: string, n: number, names: string) =>
+      `ここに入れると、このタイミングは「${where}」の代わりにここの規則だけが入ります。「${where}」の規則${n}件（${names}）はここでは入らなくなります。`,
+    sendHides: (place: string, where: string, n: number, names: string) =>
+      `${place}：このタイミングの「${where}」の規則${n}件（${names}）はそこでは入らなくなります。`,
     chatEdit: '直す',
     chatNotUnderstood: 'ルールにできませんでした。例のようにしてほしいことを書くか、瞬間を自分で選んでください。',
     chatPickMoment: '瞬間を選ぶ',
@@ -1517,6 +1529,10 @@ export const UI = {
     chatCopyNone: '没有新的地方可放：那里已经有了，或者那个 AI 没有这个时刻。',
     chatNoMoment: (ai: string) => `${ai} 没有这个时刻，所以放不进去。`,
     chatNoWords: (ai: string) => `这个时刻的话传不到 ${ai}，所以放不进去。`,
+    hidesWider: (where: string, n: number, names: string) =>
+      `放在这里后，这个时刻只用这里的规则，不再用“${where}”的。“${where}”的 ${n} 条规则（${names}）在这里将不再生效。`,
+    sendHides: (place: string, where: string, n: number, names: string) =>
+      `${place}：这个时刻“${where}”的 ${n} 条规则（${names}）在那里将不再生效。`,
     chatEdit: '调整',
     chatNotUnderstood: '没能把它变成规则。试着像示例那样写下想要的，或自己选一个时刻。',
     chatPickMoment: '自己选时刻',

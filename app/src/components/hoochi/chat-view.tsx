@@ -49,6 +49,7 @@ export function ChatView({
   itemWords,
   whereOf,
   cannot,
+  hides,
   onSay,
   onApply,
   onRevert,
@@ -74,6 +75,8 @@ export function ChatView({
   whereOf(at: { agent: Agent; scope: Scope; key: string }, event: string): string
   /** why this rule cannot go in for that AI, or "" when it can */
   cannot(rule: Rule, agent: Agent): string
+  /** which rules of broader places putting it in for that AI would take over there, or "" */
+  hides(x: Exchange, agent: Agent): string
   onSay(text: string): void
   onAdd(x: Exchange, agent: Agent): void
   onEdit(x: Exchange): void
@@ -201,6 +204,7 @@ export function ChatView({
                 momentName={momentName}
                 ruleWords={ruleWords}
                 cannot={cannot}
+                hides={hides}
                 onAdd={onAdd}
                 onEdit={onEdit}
                 onUndo={onUndo}
@@ -233,6 +237,7 @@ function RuleCard({
   momentName,
   ruleWords,
   cannot,
+  hides,
   onAdd,
   onEdit,
   onUndo,
@@ -243,12 +248,15 @@ function RuleCard({
   momentName(event: string): string
   ruleWords(rule: Rule): ReactNode
   cannot(rule: Rule, agent: Agent): string
+  hides(x: Exchange, agent: Agent): string
   onAdd(x: Exchange, agent: Agent): void
   onEdit(x: Exchange): void
   onUndo(x: Exchange, agent: Agent): void
 }) {
   const t = UI[lang]
   const added = AGENTS.filter(a => x.added?.[a])
+  // The same place for both AIs usually takes over the same broader rules: say each sentence once.
+  const warns = [...new Set(AGENTS.filter(a => !x.added?.[a] && cannot(rule, a) === '').map(a => hides(x, a)))].filter(Boolean)
   const notes = AGENTS.filter(a => !x.added?.[a]).flatMap(a => {
     const why = cannot(rule, a)
     return why ? [why] : []
@@ -294,6 +302,11 @@ function RuleCard({
         {notes.map(n => (
           <span key={n} className="hw-chat-rule-note">
             {n}
+          </span>
+        ))}
+        {warns.map(w => (
+          <span key={w} className="hw-chat-rule-warn">
+            {w}
           </span>
         ))}
       </div>

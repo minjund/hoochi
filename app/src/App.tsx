@@ -39,7 +39,7 @@ import {
 } from './lib/understand'
 import { SendSheet, type Target } from './components/hoochi/send-sheet'
 import { MomentPicker } from './components/hoochi/moment-picker'
-import { hasAll, sendTo, type PlaceRef } from './lib/copy'
+import { hasAll, sendTo, wouldHide, type PlaceRef } from './lib/copy'
 import hoochiIcon from './assets/hoochi-icon.svg'
 import { Button } from './components/ui/button'
 import { DropdownMenu } from './components/ui/dropdown-menu'
@@ -838,10 +838,34 @@ export default function App() {
    */
   const destFor = (p: { scope: Scope; key: string; agent?: Agent }, who: Agent): PlaceRef => {
     if (p.scope !== 'terminal' || (p.agent ?? terminalAgentOf(p.key)) === who) return { scope: p.scope, key: p.key }
-    const project =
-      running.find(r => r.terminal === p.key && r.hasProject)?.project ??
-      (places.terminals[p.key]?.cwd && isProject(places.terminals[p.key].cwd, p.key) ? places.terminals[p.key].cwd : '')
+    const project = projectOf(p.key)
     return project ? { scope: 'project', key: project } : { scope: 'global', key: '' }
+  }
+  /** The project a terminal runs in, or "" when it is not in one. */
+  const projectOf = (terminal: string) =>
+    running.find(r => r.terminal === terminal && r.hasProject)?.project ??
+    (places.terminals[terminal]?.cwd && isProject(places.terminals[terminal].cwd, terminal) ? places.terminals[terminal].cwd : '')
+  /** One sentence for each broader place whose rules `items` would take over at `p`, or [] when none. */
+  const hidesAt = (who: Agent, p: PlaceRef, items: Item[], say: (where: string, n: number, names: string) => string) =>
+    wouldHide(config, who, p, p.scope === 'terminal' ? projectOf(p.key) : '', items).map(h =>
+      say(
+        placeWords(h.place),
+        h.items.length,
+        h.items
+          .slice(0, 3)
+          .map(i => {
+            const l = itemLabel(i)
+            return `‘${l.length > 24 ? `${l.slice(0, 24)}…` : l}’`
+          })
+          .join(', ') + (h.items.length > 3 ? ' …' : ''),
+      ),
+    )
+  /** What putting a new rule in for one AI would take over from broader places, in words; "" when nothing. */
+  const hidesRule = (x: Exchange, who: Agent) => {
+    if (!x.rule || x.added?.[who]) return ''
+    const r = ruleFor(x.rule, who)
+    if (!r.ok) return ''
+    return hidesAt(who, placeOfRule(r.rule, who, x.at), [itemOf(r.rule, '', 0)], t.hidesWider).join(' ')
   }
   /** Where a new rule goes in for one AI: the place it names, else everywhere or the place picked. */
   const placeOfRule = (rule: Rule, who: Agent = agent, at?: PlaceOpt): PlaceRef => {
@@ -1839,6 +1863,7 @@ export default function App() {
             itemWords={wordsOf}
             whereOf={whereOf}
             cannot={cannotAdd}
+            hides={hidesRule}
             onApply={applyChange}
             onRevert={revertChange}
             onRow={rowAct}
@@ -2118,6 +2143,10 @@ export default function App() {
           picked={sendPicked}
           targets={sendTargets}
           has={(place, items) => hasAll(config, agent, place, items)}
+          hides={(place, items) => {
+            const name = sendTargets.find(x => x.place.scope === place.scope && x.place.key === place.key)?.name ?? placeWords(place)
+            return hidesAt(agent, place, items, (where, n, names) => t.sendHides(name, where, n, names))
+          }}
           banner={inModal}
           onSend={sendItems}
           onClose={() => setModal(null)}

@@ -1682,6 +1682,17 @@ button.hw-existing-text:hover b {
   font-size: 13px;
   color: var(--hw-soft);
 }
+/* Putting it in takes a moment over from a broader place: said before the button, never blocking it. */
+.hw-chat-rule-warn,
+.hw-preview .hw-send-warn {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--hw-ink);
+  padding: 6px 10px;
+  border-left: 3px solid var(--hw-soft);
+  background: var(--hw-tint);
+  border-radius: 0 6px 6px 0;
+}
 .hw-chat-rule-acts {
   display: flex;
   gap: 8px;

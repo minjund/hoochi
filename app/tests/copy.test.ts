@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { alsoIn, broaderThan, hasAll, hiddenHere, sendTo } from '../src/lib/copy.ts'
+import { alsoIn, broaderThan, hasAll, hiddenHere, sendTo, wouldHide } from '../src/lib/copy.ts'
 import type { Config, Item } from '../src/lib/lifecycle.ts'
 
 const item = (id: string, event: string, text: string, extra: Partial<Item> = {}): Item => ({
@@ -73,4 +73,27 @@ test('sending copies into each chosen place once and skips what is there', () =>
   assert.equal(c.claude.projects['/p/api'].length, 0, 'the config passed in is not changed')
   const where = alsoIn(r.config, 'claude', { scope: 'project', key: '/p/shop' }, tests)
   assert.deepEqual(where.map(p => p.key).sort(), ['', '/p/api'])
+})
+
+test('putting an item where nothing decides that moment yet says which broader items it takes over', () => {
+  const c = config()
+  const ids = (h: ReturnType<typeof wouldHide>) => h.map(x => [`${x.place.scope}:${x.place.key}`, x.items.map(i => i.id)])
+  const reply = item('x', 'UserPromptSubmit', 'Be blunt')
+  // /p/api has nothing for this moment: everywhere's 'Answer in Korean' stops going in there
+  assert.deepEqual(ids(wouldHide(c, 'claude', { scope: 'project', key: '/p/api' }, '', [reply])), [['global:', ['g1']]])
+  // /p/shop decides it already: nothing new is lost
+  assert.deepEqual(wouldHide(c, 'claude', { scope: 'project', key: '/p/shop' }, '', [reply]), [])
+  // everywhere hides nothing
+  assert.deepEqual(wouldHide(c, 'claude', { scope: 'global', key: '' }, '', [reply]), [])
+  // a terminal in /p/shop takes the moment from its project, not from everywhere
+  assert.deepEqual(ids(wouldHide(c, 'claude', { scope: 'terminal', key: 't9' }, '/p/shop', [reply])), [['project:/p/shop', ['s1']]])
+  // the same rule coming along is not lost, and a switched-off one was not going in anyway
+  const off = config()
+  off.claude.global.push(item('g3', 'UserPromptSubmit', 'Be short', { enabled: false }))
+  assert.deepEqual(
+    wouldHide(off, 'claude', { scope: 'project', key: '/p/api' }, '', [reply, item('y', 'UserPromptSubmit', 'Answer in Korean')]),
+    [],
+  )
+  // an empty item takes nothing
+  assert.deepEqual(wouldHide(c, 'claude', { scope: 'project', key: '/p/api' }, '', [item('e', 'UserPromptSubmit', ' ')]), [])
 })

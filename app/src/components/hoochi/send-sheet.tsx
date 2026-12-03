@@ -28,6 +28,7 @@ export function SendSheet({
   picked: pickedAtFirst,
   targets,
   has,
+  hides,
   banner,
   onSend,
   onClose,
@@ -42,6 +43,8 @@ export function SendSheet({
   targets: Target[]
   /** whether a place already has every one of these items */
   has(place: PlaceRef, items: Item[]): boolean
+  /** for a place, a sentence for each broader place whose rules these items would take over there */
+  hides(place: PlaceRef, items: Item[]): string[]
   /** a notice to show inside (undo, error) */
   banner?: ReactNode
   onSend(items: Item[], places: PlaceRef[]): void
@@ -57,6 +60,7 @@ export function SendSheet({
   const skipped = targets.filter(x => chosen.length > 0 && full(x.place))
   const projects = targets.filter(x => x.place.scope === 'project')
   const others = targets.filter(x => x.place.scope !== 'project')
+  const warns = chosen.length === 0 ? [] : places.flatMap(x => hides(x.place, chosen))
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -158,6 +162,11 @@ export function SendSheet({
               ? t.sendNothing
               : t.sendPreview(whatWords, places.map(x => x.name).join(' · '), skipped.map(x => x.name).join(', '))}
           </p>
+          {warns.map(w => (
+            <p key={w} className="hw-send-warn">
+              {w}
+            </p>
+          ))}
         </div>
         <div className="hw-send-foot">
           <Button size="sm" variant="ghost" onClick={onClose}>
