@@ -1722,9 +1722,6 @@ export default function App() {
           trouble={troubleCount}
           label={troubleCount > 0 ? t.bubbleTrouble(troubleCount) : t.bubbleOk}
           title={`${troubleCount > 0 ? t.bubbleTrouble(troubleCount) : t.bubbleOk} · ${t.bubbleDrag}`}
-          pulseKey={Math.max(activity.claude.lastAt, activity.codex.lastAt)}
-          chatColor={latest ? colorOf(latest.place.terminal) : undefined}
-          chatName={latest ? chatName(latest.place.terminal, latest.place.project, latest.agent) : undefined}
           onOpen={() => void open()}
           onDragStart={() => void startDrag()}
           onMenu={() => void bubbleMenu(t.hide, t.quitApp)}

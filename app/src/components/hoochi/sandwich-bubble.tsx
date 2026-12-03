@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 
 export type SandwichBubbleProps = {
   /** how many hooks are not working now (stuck or failing): the red number, none when all work */
@@ -8,11 +8,6 @@ export type SandwichBubbleProps = {
   /** what the bubble is, in the window's language: for screen readers, and on hover */
   label: string
   title: string
-  pulseKey: number
-  /** the color of the terminal you are chatting in; changes when you move to another one */
-  chatColor?: string
-  /** a short name for that terminal, for the tooltip */
-  chatName?: string
   onOpen(): void
   onDragStart(): void
   /** right-click: the bubble's menu (hide, quit) */
@@ -24,27 +19,12 @@ export function SandwichBubble({
   trouble,
   label,
   title,
-  pulseKey,
-  chatColor,
-  chatName,
   onOpen,
   onDragStart,
   onMenu,
 }: SandwichBubbleProps) {
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const suppressClick = useRef(false)
-  const previousPulse = useRef(pulseKey)
-  const [pulse, setPulse] = useState(0)
-  const [glowing, setGlowing] = useState(false)
-
-  useEffect(() => {
-    if (Object.is(previousPulse.current, pulseKey)) return
-    previousPulse.current = pulseKey
-    setPulse(value => value + 1)
-    setGlowing(true)
-    const timeout = window.setTimeout(() => setGlowing(false), 650)
-    return () => window.clearTimeout(timeout)
-  }, [pulseKey])
 
   const count = Number.isFinite(trouble) ? Math.max(0, Math.floor(trouble)) : 0
 
@@ -59,7 +39,6 @@ export function SandwichBubble({
         className="ui-swb"
         aria-label={label}
         title={title}
-        data-glowing={glowing ? '' : undefined}
         onPointerDown={event => {
           if (!event.isPrimary || event.button !== 0 || pointer.current) return
           pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
@@ -107,7 +86,6 @@ export function SandwichBubble({
           onOpen()
         }}
       >
-        {glowing && <span key={pulse} className="ui-swb__pulse" aria-hidden="true" />}
         <svg className="ui-swb__sandwich" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
           {/* Two slices of loaf bread with HOOK as the filling (assets/icon.svg) */}
           <g transform="translate(1.4 6.2) scale(.05)">
@@ -137,15 +115,6 @@ export function SandwichBubble({
             </g>
           </g>
         </svg>
-        {chatColor && (
-          <span
-            key={chatColor}
-            className="ui-swb__chat"
-            style={{ background: chatColor }}
-            title={chatName}
-            aria-hidden="true"
-          />
-        )}
         {count > 0 && (
           <span className="ui-swb__count" aria-hidden="true">
             {count > 99 ? '99+' : count}
@@ -194,24 +163,6 @@ const css = /* css */ `
 .ui-swb:hover { border-color: var(--ui-swb-crust); }
 .ui-swb:focus-visible { outline: 2px solid var(--ui-swb-focus); outline-offset: 3px; }
 .ui-swb__sandwich { display: block; width: 38px; height: 38px; pointer-events: none; }
-.ui-swb__chat {
-  position: absolute;
-  bottom: -2px;
-  left: -2px;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--ui-swb-surface);
-  border-radius: 999px;
-  animation: ui-swb-chat 900ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-@keyframes ui-swb-chat {
-  0% { transform: scale(0.2); }
-  45% { transform: scale(1.5); }
-  100% { transform: scale(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ui-swb__chat { animation: none; }
-}
 .ui-swb__count {
   position: absolute;
   top: -3px;
@@ -231,22 +182,8 @@ const css = /* css */ `
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.ui-swb__pulse {
-  position: absolute;
-  inset: -1px;
-  border: 2px solid var(--ui-swb-focus);
-  border-radius: inherit;
-  box-shadow: 0 0 12px var(--ui-swb-focus);
-  pointer-events: none;
-  animation: ui-swb-pulse 650ms ease-out both;
-}
-@keyframes ui-swb-pulse {
-  from { transform: scale(1); opacity: 0.9; }
-  to { transform: scale(1.18); opacity: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .ui-swb { transition: none; }
-  .ui-swb__pulse { animation: none; opacity: 0.65; }
 }
 @media (forced-colors: active) {
   .ui-swb { border-color: ButtonText; }
