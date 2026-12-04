@@ -25,8 +25,11 @@ export type Exchange = {
   say?: string
   /** a recommendation on the card: where the rules would fit better, or what they overlap */
   advice?: string
-  /** it was matched from the ready-made rules or by words (Claude Code could not be asked) */
+  /** it was matched from the ready-made rules or by words (neither AI could be asked) */
   fallback?: boolean
+  /** the other AI answered, since the one picked (`instead`) could not be asked */
+  by?: Agent
+  instead?: Agent
   /** for each AI it was put in for: the item, and where (as words too), to take it back out */
   added?: Partial<Record<Agent, Added>>
 }
@@ -43,7 +46,8 @@ const AGENTS: readonly Agent[] = ['claude', 'codex']
 export function ChatView({
   lang,
   exchanges,
-  where,
+  picker,
+  notice,
   momentName,
   ruleWords,
   itemWords,
@@ -64,8 +68,10 @@ export function ChatView({
 }: {
   lang: Lang
   exchanges: Exchange[]
-  /** the chip that picks the AI and the place, drawn by the caller */
-  where: ReactNode
+  /** the chip that picks who answers, drawn by the caller */
+  picker: ReactNode
+  /** under the box: who answers instead, or how to sign in, drawn by the caller */
+  notice?: ReactNode
   momentName(event: string): string
   /** what a rule puts in, in a few words ("명령 npm test") */
   ruleWords(rule: Rule): ReactNode
@@ -119,6 +125,7 @@ export function ChatView({
     }
   }
   const input = (
+    <>
     <div className="hw-chat-box">
       <textarea
         ref={box}
@@ -130,7 +137,7 @@ export function ChatView({
         onKeyDown={onKey}
       />
       <div className="hw-chat-box-row">
-        {where}
+        {picker}
         <button
           type="button"
           className="hw-chat-send"
@@ -142,6 +149,8 @@ export function ChatView({
         </button>
       </div>
     </div>
+    {notice}
+    </>
   )
 
   if (exchanges.length === 0) {
@@ -172,6 +181,7 @@ export function ChatView({
           <div key={x.id} className="hw-chat-turn">
             <p className="hw-chat-me">{x.said}</p>
             {x.state === 'thinking' && <p className="hw-chat-thinking">{t.chatThinking}</p>}
+            {x.by && x.instead && x.state !== 'thinking' && <p className="hw-chat-by">{t.answeredBy(t.agents[x.by], t.agents[x.instead])}</p>}
             {x.state === 'unclear' && (
               <div className="hw-chat-hoo">
                 <p>{x.say || t.chatNotUnderstood}</p>

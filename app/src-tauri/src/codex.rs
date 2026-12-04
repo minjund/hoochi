@@ -639,7 +639,7 @@ pub fn untrusted(hooks: &Value, config_toml: &str, key_path: &str) -> Vec<String
 }
 
 /// The `codex` command at its usual places (a wrapper first on a shell's PATH is not one).
-fn codex_exe() -> Option<PathBuf> {
+pub(crate) fn codex_exe() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("HOOCHI_CODEX") {
         return Some(PathBuf::from(path));
     }

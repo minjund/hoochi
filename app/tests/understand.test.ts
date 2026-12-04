@@ -3,7 +3,10 @@ import { test } from 'node:test'
 
 import type { Item } from '../src/lib/lifecycle.ts'
 import {
+  askOrder,
   interpret,
+  whyUnanswered,
+  type AnswerReach,
   itemFor,
   itemOf,
   knownLine,
@@ -127,7 +130,7 @@ test('the instructions list the rules put in and the places, the shape asks for 
   const sys = systemFor({ agent: 'claude', moments, skills: [], lang: 'ko', known, places, here: 'p1' })
   assert.ok(sys.includes(knownLine(known[0])) && sys.includes('r3 | Codex | project shop | PostToolUse'))
   assert.ok(sys.includes('p1: project shop') && sys.includes('t1: terminal 1 (a Codex chat'))
-  assert.ok(sys.includes('The place picked in the window now: p1.'))
+  assert.ok(sys.includes('The place of the chat the person works in now (where a rule about "this project" goes): p1.'))
   assert.ok(!systemFor({ agent: 'claude', moments, skills: [], lang: 'ko' }).includes('"action"'), 'without them, only new rules')
   const shape = JSON.parse(schemaFor(moments, ['Interrupt']))
   assert.ok(shape.required.includes('action') && shape.required.includes('targets'))
@@ -256,4 +259,21 @@ test('without Claude Code, "why doesn\'t it run?" finds the rule meant, else the
   assert.equal(matchEdit('테스트가 실패하면 고치게 해 줘', known), null)
   // The instructions carry each rule's state.
   assert.match(knownLine(marked[1]), /\| not working: hidden$/)
+})
+
+test('the AI picked answers first, the other one when it cannot, and none known to be signed out', () => {
+  const ids = (r?: AnswerReach, picked = 'claude-opus') => askOrder(picked, r).map(a => a.id)
+  const on = { installed: true, loggedIn: true }
+  const out = { installed: true, loggedIn: false }
+  const none = { installed: false, loggedIn: false }
+  assert.deepEqual(ids(), ['claude-opus', 'codex'], 'not known yet: both are tried')
+  assert.deepEqual(ids({ claude: on, codex: on }), ['claude-opus', 'codex'])
+  assert.deepEqual(ids({ claude: out, codex: on }), ['codex'])
+  assert.deepEqual(ids({ claude: on, codex: out }, 'codex'), ['claude-sonnet'], 'Codex signed out: Claude answers')
+  assert.deepEqual(ids({ claude: out, codex: out }), [])
+  assert.deepEqual(ids({ claude: on, codex: on }, 'nonsense'), ['claude-sonnet', 'codex'], 'an unknown pick is the default')
+  assert.equal(whyUnanswered({ claude: none, codex: none }), 'missing')
+  assert.equal(whyUnanswered({ claude: out, codex: none }), 'logged-out')
+  assert.equal(whyUnanswered({ claude: on, codex: out }), 'failed')
+  assert.equal(whyUnanswered(), 'failed')
 })

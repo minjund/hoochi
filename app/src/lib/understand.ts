@@ -53,7 +53,43 @@ export type Understood =
 
 export const ACTIONS = ['add', 'find', 'change', 'copy', 'off', 'on', 'delete'] as const
 
-export const MODEL = 'sonnet'
+/** Who answers the chat: an AI on this computer and its model ("" is Codex's own default). */
+export type Answerer = { id: string; agent: Agent; model: string }
+export const ANSWERERS: readonly Answerer[] = [
+  { id: 'claude-sonnet', agent: 'claude', model: 'sonnet' },
+  { id: 'claude-haiku', agent: 'claude', model: 'haiku' },
+  { id: 'claude-opus', agent: 'claude', model: 'opus' },
+  { id: 'codex', agent: 'codex', model: '' },
+]
+export const DEFAULT_ANSWERER = 'claude-sonnet'
+export const answererOf = (id: string): Answerer => ANSWERERS.find(a => a.id === id) ?? ANSWERERS[0]
+
+/** Whether each AI can answer: installed, and signed in. */
+export type Reach = { installed: boolean; loggedIn: boolean }
+export type AnswerReach = Record<Agent, Reach>
+export const canAnswer = (r: Reach | undefined) => !r || (r.installed && r.loggedIn)
+
+/**
+ * Who to ask, in order: the one picked, then the other AI's first, leaving out one known not to
+ * be installed or signed in. Without a status yet (`reach` undefined), both are tried.
+ */
+export function askOrder(picked: string, reach?: AnswerReach): Answerer[] {
+  const first = answererOf(picked)
+  const other = ANSWERERS.find(a => a.agent !== first.agent)!
+  return [first, other].filter(a => canAnswer(reach?.[a.agent]))
+}
+
+/**
+ * Why no AI could answer: none installed ("missing"), installed but none signed in
+ * ("logged-out"), or they were asked and failed ("failed").
+ */
+export function whyUnanswered(reach?: AnswerReach): 'missing' | 'logged-out' | 'failed' {
+  if (!reach) return 'failed'
+  const all = [reach.claude, reach.codex]
+  if (all.every(r => !r.installed)) return 'missing'
+  if (all.every(r => !r.installed || !r.loggedIn)) return 'logged-out'
+  return 'failed'
+}
 
 /** `extra`: more moments a rule already put in may name (Codex's own ones). */
 export function schemaFor(moments: readonly Moment[], extra: readonly string[] = []): string {
@@ -113,7 +149,7 @@ export function systemFor(o: {
   /** the rules already put in, and the places they can go; without them, only new rules */
   known?: readonly Known[]
   places?: readonly PlaceOpt[]
-  /** the ref of the place picked in the window */
+  /** the ref of the place of the chat the window follows (its project, else everywhere) */
   here?: string
   /** what the person said just before, the rules on the card it left on screen (refs, in order), and the advice on it */
   recent?: Recent
@@ -201,7 +237,7 @@ ${rules}
 
 Places (ref: what it is):
 ${where}
-The place picked in the window now: ${here || 'g'}.
+The place of the chat the person works in now (where a rule about "this project" goes): ${here || 'g'}.
 ${
   recent
     ? `\nJust before, the person said: "${clip(recent.said, 200)}"${

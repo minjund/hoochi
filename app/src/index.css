@@ -1551,6 +1551,50 @@ button.hw-existing-text:hover b {
   color: var(--hw-ink);
   border-color: var(--hw-line-strong);
 }
+.hw-chat-where[data-warn] {
+  color: #a8611a;
+  border-color: rgba(200, 130, 40, 0.5);
+}
+.dark .hw-chat-where[data-warn] {
+  color: #f0b061;
+}
+/* Under the chat box: who answers instead, or how to sign in. */
+.hw-chat-reach {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--hw-ink);
+  padding: 8px 12px;
+  border-left: 3px solid rgba(200, 130, 40, 0.6);
+  background: var(--hw-tint);
+  border-radius: 0 8px 8px 0;
+}
+.hw-chat .hw-chat-reach {
+  margin: -6px 18px 14px;
+}
+.hw-chat-empty .hw-chat-reach {
+  margin: 0;
+}
+.hw-chat-reach p {
+  margin: 0;
+}
+.hw-chat-reach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.hw-chat-reach-row:empty {
+  display: none;
+}
+.hw-chat-reach .hw-chat-reach-wait {
+  margin-top: 4px;
+  color: var(--hw-soft);
+}
+.hw-chat-by {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--hw-soft);
+}
 .hw-chat-send {
   all: unset;
   width: 36px;

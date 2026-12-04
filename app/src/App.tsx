@@ -27,8 +27,14 @@ import {
   itemOf,
   matchEdit,
   matchRecipe,
-  MODEL,
   momentsOf,
+  answererOf,
+  askOrder,
+  ANSWERERS,
+  canAnswer,
+  DEFAULT_ANSWERER,
+  whyUnanswered,
+  type AnswerReach,
   ruleFor,
   schemaFor,
   systemFor,
@@ -58,7 +64,9 @@ import {
   EMPTY_ACTIVITY,
   bubbleMenu,
   listSkills,
-  askClaude,
+  askAI,
+  answerers,
+  openLogin,
   newId,
   existingHooks,
   hookRuns,
@@ -254,6 +262,17 @@ type Modal = 'mine' | 'skills' | 'send' | 'pick' | 'rule' | 'hook' | 'rules' | '
 /** Connecting Codex: what the last press did, or that one is under way. */
 type CodexFlow = { step: 'idle' } | { step: 'busy' } | { step: 'connected-now' } | { step: 'failed'; error: string }
 
+// Who answers the chat: kept on this computer only, a convenience.
+const ANSWERER_KEY = 'hoochi.answerer'
+function loadAnswerer(): string {
+  try {
+    const v = localStorage.getItem(ANSWERER_KEY)
+    return v && ANSWERERS.some(a => a.id === v) ? v : DEFAULT_ANSWERER
+  } catch {
+    return DEFAULT_ANSWERER
+  }
+}
+
 const UNHOOKED_KEY = 'hoochi.unhookedSeen'
 function loadUnhookedSeen(): string[] {
   try {
@@ -316,6 +335,11 @@ export default function App() {
   // The list a rule's or a hook's popup was opened from: closing that popup goes back to it.
   const [listBack, setListBack] = useState<'rules' | 'outside' | null>(null)
   const [exchanges, setExchanges] = useState<Exchange[]>([])
+  // Who answers the chat, and whether Claude Code and Codex can (installed, signed in).
+  const [answerer, setAnswerer] = useState(loadAnswerer)
+  const [reach, setReach] = useState<AnswerReach>()
+  // "Sign in" opened a Terminal window for this AI: look again every few seconds for three minutes.
+  const [signingIn, setSigningIn] = useState<{ agent: Agent; at: number } | null>(null)
   // A rule from a sentence, opened in the editor to adjust before it is saved.
   const [draft, setDraft] = useState<Item | null>(null)
   const [mineQuery, setMineQuery] = useState('')
@@ -451,6 +475,32 @@ export default function App() {
       .catch((e: unknown) => setCodexFlow({ step: 'failed', error: String(e) }))
   }
 
+  // Whether Claude Code and Codex can answer the chat: looked at each time the chat tab shows.
+  const checkReach = useCallback(() => {
+    void answerers()
+      .then(setReach)
+      .catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    if (expanded && visible && page === 'chat') checkReach()
+  }, [expanded, visible, page, checkReach])
+  useEffect(() => {
+    if (!signingIn) return
+    if (reach?.[signingIn.agent].loggedIn) {
+      setSigningIn(null)
+      return
+    }
+    const id = setInterval(() => {
+      if (Date.now() - signingIn.at > 180_000) setSigningIn(null)
+      else checkReach()
+    }, 4000)
+    return () => clearInterval(id)
+  }, [signingIn, reach, checkReach])
+  const signIn = (who: Agent) => {
+    setSigningIn({ agent: who, at: Date.now() })
+    void openLogin(who).catch((e: unknown) => setNotice({ kind: 'error', message: String(e) }))
+  }
+
   // Always follow the chat you typed in last, on its own: its AI's picture, its project and its terminal.
   // Not while a moment is open for editing; it catches up when you go back to the workflow.
   // The tab follows too (below): this project when that chat is in one, else everywhere.
@@ -482,6 +532,8 @@ export default function App() {
   // "everywhere". "This terminal" is yours to pick; once picked it stays, on the terminal you chat
   // in last. Picking another tab yourself holds following until you chat again (holdFollow).
   const chatHasProject = latest ? isProject(latest.place.project, latest.place.terminal) : false
+  // Where a rule said in words about "this project" goes: the project of the chat followed, else everywhere.
+  const chatPlace: PlaceRef = latest && chatHasProject ? { scope: 'project', key: latest.place.project } : { scope: 'global', key: '' }
   useEffect(() => {
     if (held || isBusy || selected !== null || !latest) return
     setScope(s => (s === 'terminal' ? s : chatHasProject ? 'project' : 'global'))
@@ -771,6 +823,7 @@ export default function App() {
       terminals.add(r.terminal)
     }
     if (projectKey) projects.add(projectKey)
+    if (chatPlace.scope === 'project') projects.add(chatPlace.key)
     if (terminalKey) terminals.add(terminalKey)
     return [
       { ref: 'g', scope: 'global', key: '', words: t.scopes.global },
@@ -807,25 +860,34 @@ export default function App() {
           : Object.entries(card.added ?? {}).map(([a, v]) => ({ agent: a as Agent, ...v.target, index: 0, item: { id: v.itemId } as Item }))
     return shown.flatMap(t => known.filter(k => k.agent === t.agent && k.scope === t.scope && k.key === t.key && k.item.id === t.item.id))
   }
-  /** This computer's Claude Code reads the sentence; without it, the ready-made rules and words. */
-  const understand = async (text: string): Promise<Understood & { fallback?: boolean }> => {
+  /**
+   * The AI picked reads the sentence (the other one when it cannot: not installed or not signed
+   * in); without either, the ready-made rules and words. `instead`: the AI picked, when the other
+   * one answered.
+   */
+  const understand = async (text: string): Promise<Understood & { fallback?: boolean; by?: Agent; instead?: Agent }> => {
     const known = knownRules()
     const opts = placeOpts()
-    const here = opts.find(p => scopeReady && p.scope === scope && p.key === key)?.ref ?? 'g'
+    const here = opts.find(p => p.scope === chatPlace.scope && p.key === chatPlace.key)?.ref ?? 'g'
     const last = exchanges[exchanges.length - 1]
     const shown = onLastCard(known)
     const recent = last ? { said: last.said, refs: shown.map(k => k.ref), ...(last.advice ? { advice: last.advice } : {}) } : undefined
-    try {
-      const answer = await askClaude(
-        systemFor({ agent: 'claude', moments: momentList, skills: skillNames, lang, known, places: opts, here, recent }),
-        schemaFor(momentList, known.some(k => k.agent === 'codex') ? CODEX_ONLY : []),
-        text,
-        MODEL,
-      )
-      const r = interpret(answer, { moments: momentList, skills: skillNames, known, places: opts })
-      if (r.ok || r.say) return r
-    } catch {
-      // no Claude Code here, or it failed: the ready-made rules answer
+    const picked = answererOf(answerer).agent
+    for (const a of askOrder(answerer, reach)) {
+      try {
+        const answer = await askAI(
+          a.agent,
+          systemFor({ agent: 'claude', moments: momentList, skills: skillNames, lang, known, places: opts, here, recent }),
+          schemaFor(momentList, known.some(k => k.agent === 'codex') ? CODEX_ONLY : []),
+          text,
+          a.model,
+        )
+        const r = interpret(answer, { moments: momentList, skills: skillNames, known, places: opts })
+        if (r.ok || r.say) return { ...r, by: a.agent, ...(a.agent !== picked ? { instead: picked } : {}) }
+      } catch (e) {
+        // Not signed in or not installed: the window says so, and the next one is asked.
+        if (/not-logged-in|no-claude|no-codex/.test(String(e))) checkReach()
+      }
     }
     const edit = matchEdit(text, known, shown)
     if (edit) return { ...edit, fallback: true }
@@ -860,6 +922,52 @@ export default function App() {
           .join(', ') + (h.items.length > 3 ? ' …' : ''),
       ),
     )
+  /** The name of who answers the chat: "Claude Sonnet", "Codex". */
+  const answererName = (id: string) => {
+    const a = answererOf(id)
+    return a.agent === 'codex' ? 'Codex' : `Claude ${a.model.charAt(0).toUpperCase()}${a.model.slice(1)}`
+  }
+  const pickAnswerer = (id: string) => {
+    setAnswerer(id)
+    try {
+      localStorage.setItem(ANSWERER_KEY, id)
+    } catch {
+      // only a convenience
+    }
+  }
+  /** Under the chat box: who answers instead when the AI picked cannot, or how to sign one in. */
+  const reachNotice = (() => {
+    if (!reach) return null
+    const picked = answererOf(answerer).agent
+    const other: Agent = picked === 'claude' ? 'codex' : 'claude'
+    if (canAnswer(reach[picked])) return null
+    const loginButton = (who: Agent) =>
+      reach[who].installed && !reach[who].loggedIn ? (
+        <Button key={who} size="sm" variant="ghost" onClick={() => signIn(who)}>
+          {t.loginTo(t.agents[who])}
+        </Button>
+      ) : null
+    const words = canAnswer(reach[other])
+      ? reach[picked].installed
+        ? t.answerInstead(t.agents[picked], t.agents[other])
+        : t.answerMissingInstead(t.agents[picked], t.agents[other])
+      : whyUnanswered(reach) === 'missing'
+        ? t.answerMissing
+        : t.answerNone
+    return (
+      <div className="hw-chat-reach" role="status">
+        <p>{words}</p>
+        {signingIn ? (
+          <p className="hw-chat-reach-wait">{t.loginOpened}</p>
+        ) : (
+          <div className="hw-chat-reach-row">
+            {loginButton(picked)}
+            {!canAnswer(reach[other]) && loginButton(other)}
+          </div>
+        )}
+      </div>
+    )
+  })()
   /** What putting a new rule in for one AI would take over from broader places, in words; "" when nothing. */
   const hidesRule = (x: Exchange, who: Agent) => {
     if (!x.rule || x.added?.[who]) return ''
@@ -867,11 +975,14 @@ export default function App() {
     if (!r.ok) return ''
     return hidesAt(who, placeOfRule(r.rule, who, x.at), [itemOf(r.rule, '', 0)], t.hidesWider).join(' ')
   }
-  /** Where a new rule goes in for one AI: the place it names, else everywhere or the place picked. */
+  /**
+   * Where a new rule goes in for one AI: the place the sentence names, else everywhere for a wish
+   * about the person, else the project of the chat the window follows (everywhere without one).
+   */
   const placeOfRule = (rule: Rule, who: Agent = agent, at?: PlaceOpt): PlaceRef => {
     if (at) return destFor(at, who)
-    if (rule.scope === 'global' || !scopeReady || scope === 'global') return { scope: 'global', key: '' }
-    return destFor({ scope, key }, who)
+    if (rule.scope === 'global') return { scope: 'global', key: '' }
+    return chatPlace
   }
   const placeWords = (p: PlaceRef) => (p.scope === 'global' ? t.scopes.global : placeName(p))
   /** A change to the rules put in, made concrete: where each one ends up, and new ids for copies. */
@@ -908,8 +1019,9 @@ export default function App() {
       setExchanges(xs =>
         xs.map(x => {
           if (x.id !== id) return x
-          if (!u.ok) return { ...x, state: 'unclear', say: u.say }
-          const advice = u.advice ? { advice: u.advice } : {}
+          const by = u.by && u.instead ? { by: u.by, instead: u.instead } : {}
+          if (!u.ok) return { ...x, state: 'unclear', say: u.say, ...by }
+          const advice = { ...(u.advice ? { advice: u.advice } : {}), ...by }
           if (u.action === 'add')
             return { ...x, state: 'rule', rule: u.rule, at: u.place, place: placeWords(placeOfRule(u.rule, 'claude', u.place)), fallback: u.fallback, ...advice }
           if (u.action === 'find') return { ...x, state: 'find', found: u.targets, fallback: u.fallback, ...advice }
@@ -1872,29 +1984,36 @@ export default function App() {
             onEdit={editRule}
             onUndo={undoRule}
             onPick={() => setModal('pick')}
-            where={
+            picker={
               <DropdownMenu
                 align="start"
                 side="top"
-                aria-label={t.scopeLabel}
-                items={[
-                  { label: t.scopes.global, type: 'radio' as const, checked: scope === 'global', onSelect: () => { setScope('global'); holdFollow() } },
-                  {
-                    label: projectKey ? `${t.scopes.project} · ${folderName(projectKey)}` : t.scopes.project,
+                aria-label={t.answerLabel}
+                items={ANSWERERS.map(a => {
+                  const r = reach?.[a.agent]
+                  const state = r && !r.installed ? t.notInstalled : r && !r.loggedIn ? t.needsLogin : t.answerHint[a.id]
+                  return {
+                    label: `${answererName(a.id)} · ${state}`,
                     type: 'radio' as const,
-                    disabled: !projectKey,
-                    checked: scope === 'project',
-                    onSelect: () => { setScope('project'); holdFollow() },
-                  },
-                  { label: t.scopes.terminal, type: 'radio' as const, disabled: !terminalKey, checked: scope === 'terminal', onSelect: () => setScope('terminal') },
-                ]}
+                    checked: answerer === a.id,
+                    disabled: !!r && !r.installed,
+                    onSelect: () => pickAnswerer(a.id),
+                  }
+                })}
                 trigger={({ triggerProps }) => (
-                  <button type="button" className="hw-chat-where" {...triggerProps}>
-                    {scopeReady ? placeWords({ scope, key }) : t.scopes.global} ▾
+                  <button
+                    type="button"
+                    className="hw-chat-where"
+                    title={t.answerLabel}
+                    data-warn={canAnswer(reach?.[answererOf(answerer).agent]) ? undefined : ''}
+                    {...triggerProps}
+                  >
+                    {answererName(answerer)} ▾
                   </button>
                 )}
               />
             }
+            notice={reachNotice}
           />
         </main>
       ) : (

@@ -4,11 +4,13 @@
 
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { HookStat } from './why.ts'
+import type { AnswerReach } from './understand.ts'
 
 import {
   emptyAgent,
   splitAgent,
   type Activity,
+  type Agent,
   type AgentConfig,
   type ClassicReaches,
   parseReach,
@@ -718,11 +720,25 @@ export async function quitApp(): Promise<void> {
   if (inApp) await invoke('quit')
 }
 
-/** Asks this computer's Claude Code once for an answer in `schema`'s shape (see understand.ts).
- * In the browser there is no Claude Code: it fails with "no-claude", and the ready-made rules answer. */
-export async function askClaude(system: string, schema: string, text: string, model: string): Promise<unknown> {
-  if (inApp) return invoke('ask_claude', { system, schema, text, model })
-  throw new Error('no-claude')
+/** Asks this computer's Claude Code or Codex once for an answer in `schema`'s shape (see
+ * understand.ts). It fails with "not-logged-in" when that AI is not signed in, "no-claude" /
+ * "no-codex" when it is not installed. In the browser there is neither, and the ready-made rules
+ * answer. */
+export async function askAI(agent: Agent, system: string, schema: string, text: string, model: string): Promise<unknown> {
+  if (inApp) return invoke(agent === 'codex' ? 'ask_codex' : 'ask_claude', { system, schema, text, model })
+  throw new Error(agent === 'codex' ? 'no-codex' : 'no-claude')
+}
+
+/** Which AI can answer the chat. In the browser: unknown, or both signed out with `&signedout`. */
+export async function answerers(): Promise<AnswerReach | undefined> {
+  if (inApp) return invoke<AnswerReach>('answerers')
+  if (!location.search.includes('signedout')) return undefined
+  return { claude: { installed: true, loggedIn: false }, codex: { installed: true, loggedIn: false } }
+}
+
+/** Opens a Terminal window that signs Claude Code or Codex in. */
+export async function openLogin(agent: Agent): Promise<void> {
+  if (inApp) await invoke('open_login', { agent })
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10)

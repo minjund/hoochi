@@ -175,6 +175,26 @@ async fn ask_claude(system: String, schema: String, text: String, model: String)
         .map_err(|e| e.to_string())?
 }
 
+/// Turns a sentence into a rule by asking this computer's Codex once (see understand.rs).
+#[tauri::command]
+async fn ask_codex(system: String, schema: String, text: String, model: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || understand::ask_codex(&system, &schema, &text, &model))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Which AI can answer the chat: installed, and signed in.
+#[tauri::command]
+async fn answerers() -> Value {
+    tauri::async_runtime::spawn_blocking(understand::status).await.unwrap_or(Value::Null)
+}
+
+/// Opens a Terminal window that signs Claude Code or Codex in.
+#[tauri::command]
+fn open_login(agent: String) -> Result<(), String> {
+    understand::open_login(&agent, &data_dir())
+}
+
 /// Whether a newer hoochi is out, and what the last update did.
 #[tauri::command]
 async fn check_update() -> Value {
@@ -516,6 +536,9 @@ pub fn run() {
             context_usage,
             check_update,
             ask_claude,
+            ask_codex,
+            answerers,
+            open_login,
             apply_update,
             skill_state,
             set_skill,
