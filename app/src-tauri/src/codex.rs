@@ -69,10 +69,12 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
+/// A JSON file, or Null when it is missing or not JSON. A byte order mark at the start (some
+/// editors write one) is skipped, as Claude Code and Codex skip it.
 pub fn read_json(path: &Path) -> Value {
     fs::read_to_string(path)
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
         .unwrap_or(Value::Null)
 }
 

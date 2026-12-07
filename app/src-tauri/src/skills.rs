@@ -85,11 +85,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hw-skills-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".claude")).unwrap();
+        std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+        // Kept with dotfiles behind a link, and saved with a byte order mark.
         std::fs::write(
-            dir.join(".claude/settings.json"),
-            r#"{ "model": "x", "enabledPlugins": { "tools@m": true } }"#,
+            dir.join("dotfiles/settings.json"),
+            "\u{feff}{ \"model\": \"x\", \"enabledPlugins\": { \"tools@m\": true } }",
         )
         .unwrap();
+        std::os::unix::fs::symlink(dir.join("dotfiles/settings.json"), dir.join(".claude/settings.json")).unwrap();
         std::env::set_var("HOME", &dir);
 
         set_skill("notes", false).unwrap();
@@ -103,6 +106,8 @@ mod tests {
         assert_eq!(state()["plugins"], json!([{ "name": "tools", "key": "tools@m", "on": false }]));
         assert!(set_plugin("other@m", false).is_err());
         assert!(std::fs::read_dir(dir.join(".hoochi/backups")).unwrap().count() >= 3);
+        assert!(std::fs::symlink_metadata(settings()).unwrap().file_type().is_symlink(), "still a link");
+        assert_eq!(read_json(&dir.join("dotfiles/settings.json"))["enabledPlugins"]["tools@m"], false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

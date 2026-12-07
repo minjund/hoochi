@@ -451,14 +451,33 @@ fn write_text(file: &Path, text: &str) -> Result<(), String> {
     std::fs::rename(&tmp, file).map_err(|e| e.to_string())
 }
 
-pub(crate) fn edit_json(file: &Path, change: impl FnOnce(&mut Value) -> Result<(), String>) -> Result<(), String> {
-    let mut v = read_json(file);
-    if !v.is_object() {
-        return Err(format!("{} is not a settings file hoochi can read", file.display()));
+/// Reads a settings file the way Claude Code does: a missing or empty file is `{}`, and a byte
+/// order mark at the start is skipped. Err says why it cannot be read, with the line and column
+/// of a mistake in its JSON (Claude Code cannot read such a file either).
+pub(crate) fn read_settings(file: &Path) -> Result<Value, String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(e) => return Err(format!("{} could not be read: {e}", file.display())),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(json!({}));
     }
+    match serde_json::from_str::<Value>(text) {
+        Ok(v) if v.is_object() => Ok(v),
+        Ok(_) => Err(format!("{} holds no JSON object ({{ … }})", file.display())),
+        Err(e) => Err(format!("{} is not valid JSON: {e}. Claude Code cannot read it either; fix it there first", file.display())),
+    }
+}
+
+pub(crate) fn edit_json(file: &Path, change: impl FnOnce(&mut Value) -> Result<(), String>) -> Result<(), String> {
+    let mut v = read_settings(file)?;
     change(&mut v)?;
     backup(file)?;
-    write_text(file, &(serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n"))
+    // A link (settings kept with dotfiles) stays a link: the file it points at is written.
+    let target = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    write_text(&target, &(serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n"))
 }
 
 /// Switches one existing hook off (`on = false`) or back on.
@@ -603,6 +622,25 @@ pub fn set_on(project: &str, id: &str, on: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_settings_as_claude_code_does() {
+        let dir = std::env::temp_dir().join(format!("hw-read-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = |name: &str, text: &str| {
+            let f = dir.join(name);
+            std::fs::write(&f, text).unwrap();
+            f
+        };
+        assert_eq!(read_settings(&dir.join("missing.json")).unwrap(), json!({}));
+        assert_eq!(read_settings(&at("empty.json", "  \n")).unwrap(), json!({}));
+        assert_eq!(read_settings(&at("bom.json", "\u{feff}{\"model\":\"x\"}")).unwrap()["model"], "x");
+        let broken = read_settings(&at("broken.json", "{\n  \"a\": 1,\n}\n")).unwrap_err();
+        assert!(broken.contains("line 3"), "{broken}");
+        assert!(read_settings(&at("list.json", "[]")).unwrap_err().contains("no JSON object"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn reads_the_first_comment_of_a_script() {
