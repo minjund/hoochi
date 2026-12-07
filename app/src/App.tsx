@@ -1819,6 +1819,9 @@ export default function App() {
   ].filter(g => g.rows.length > 0)
 
   const slot = selected ? slotOf(selected, agent) : undefined
+  /** Whether the moment open in the editor (and a rule not yet saved there) can go to this AI. */
+  const editorFits = (a: Agent) =>
+    !selected || (slotOf(selected, a) !== undefined && !(draft?.event === selected && !itemFor(draft, a).ok))
   const whereWords =
     scope === 'global'
       ? t.whereGlobal
@@ -2040,14 +2043,15 @@ export default function App() {
           <SegmentedControl
             size="sm"
             aria-label={t.rowAgent}
-            options={[
-              { value: 'claude', label: t.agents.claude },
-              { value: 'codex', label: t.agents.codex },
-            ]}
+            options={(['claude', 'codex'] as const).map(a => ({ value: a, label: t.agents[a], disabled: a !== agent && !editorFits(a) }))}
             value={agent}
             onChange={next => {
+              // The editor stays open at the same moment in the other AI; a rule not yet saved
+              // goes over in that AI's terms (its tool names).
+              if (!editorFits(next)) return
+              const d = selected && draft?.event === selected ? itemFor(draft, next) : null
+              if (d?.ok) setDraft(d.item)
               setAgent(next)
-              setSelected(null)
               holdFollow()
             }}
           />
@@ -2164,7 +2168,7 @@ export default function App() {
       <main className="hw-body">
         {slot && !scopeReady ? null : slot ? (
           <SlotEditor
-            key={`${slot.event}:${draft?.id ?? ''}`}
+            key={`${agent}:${slot.event}:${draft?.id ?? ''}`}
             slot={slot}
             agent={agent}
             blocked={unreachable(agent, classic).has(slot.event)}
