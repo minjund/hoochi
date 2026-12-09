@@ -157,6 +157,64 @@ export function updateFlow(state: UpdateFlow, event: UpdateEvent): UpdateFlow {
   }
 }
 
+/** How one plugin's update ended this time: updated, failed (with why) or passed over. */
+export type PluginDone = { ok: boolean; message: string; skipped?: boolean }
+
+/**
+ * Updating Claude Code plugins: looking for newer versions (checking), one update at a time
+ * (updating; "update all" queues the rest), and a command the marketplace declared waiting for a
+ * yes (asking): yes tries the same plugin again with that command accepted, no passes it over.
+ */
+export type PluginStep =
+  | { step: 'idle' }
+  | { step: 'checking' }
+  | { step: 'updating'; id: string; accept: string; queue: string[] }
+  | { step: 'asking'; id: string; command: string; sha: string; queue: string[] }
+export type PluginFlow = PluginStep & { done: Record<string, PluginDone> }
+
+export type PluginEvent =
+  | { type: 'check' }
+  | { type: 'checked' }
+  | { type: 'update'; ids: string[] }
+  | { type: 'result'; id: string; ok: boolean; message: string }
+  | { type: 'ask'; id: string; command: string; sha: string }
+  | { type: 'accept' }
+  | { type: 'skip' }
+
+/** The next plugin in line, or idle. */
+function nextPlugin(queue: string[], done: Record<string, PluginDone>): PluginFlow {
+  const [id, ...rest] = queue
+  return id ? { step: 'updating', id, accept: '', queue: rest, done } : { step: 'idle', done }
+}
+
+export function pluginFlow(state: PluginFlow, event: PluginEvent): PluginFlow {
+  switch (event.type) {
+    case 'check':
+      return state.step === 'idle' ? { step: 'checking', done: state.done } : state
+    case 'checked':
+      return state.step === 'checking' ? { step: 'idle', done: state.done } : state
+    case 'update': {
+      const ids = [...new Set(event.ids)]
+      if (state.step !== 'idle' || ids.length === 0) return state
+      const done = { ...state.done }
+      for (const id of ids) delete done[id]
+      return nextPlugin(ids, done)
+    }
+    case 'result':
+      if (state.step !== 'updating' || state.id !== event.id) return state
+      return nextPlugin(state.queue, { ...state.done, [event.id]: { ok: event.ok, message: event.message } })
+    case 'ask':
+      if (state.step !== 'updating' || state.id !== event.id) return state
+      return { step: 'asking', id: event.id, command: event.command, sha: event.sha, queue: state.queue, done: state.done }
+    case 'accept':
+      if (state.step !== 'asking') return state
+      return { step: 'updating', id: state.id, accept: state.sha, queue: state.queue, done: state.done }
+    case 'skip':
+      if (state.step !== 'asking') return state
+      return nextPlugin(state.queue, { ...state.done, [state.id]: { ok: false, message: '', skipped: true } })
+  }
+}
+
 /** "0.1.16" is at least "0.1.9": numbers compared part by part. */
 export function versionAtLeast(a: string, b: string): boolean {
   const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)

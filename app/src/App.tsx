@@ -11,6 +11,7 @@ import { ContextGlance, type ContextFocus } from './components/hoochi/context-vi
 import { SkillsPanel } from './components/hoochi/skills-panel'
 import { ItemCard, SlotEditor } from './components/hoochi/slot-editor'
 import { ChatView, type Exchange } from './components/hoochi/chat-view'
+import { PluginUpdates } from './components/hoochi/plugin-updates'
 import { RuleList, type OutsideRow } from './components/hoochi/rule-list'
 import { WhyPanel } from './components/hoochi/why-panel'
 import { codexGapsOf, isTrouble, limitOf, peersOf, runsOf, weekOf, whyOutside, COMMAND_LIMIT_MS } from './lib/why'
@@ -69,6 +70,7 @@ import {
   openLogin,
   newId,
   existingHooks,
+  pluginStatus,
   hookRuns,
   readState,
   setExistingHook,
@@ -90,6 +92,7 @@ import {
   type Running,
   type Skill,
 } from './lib/backend'
+import type { PluginStatus } from './lib/backend'
 import { detectLang, eventHint, eventName, saveLang, UI, type Lang } from './lib/i18n'
 import { modelName } from './lib/names'
 import {
@@ -138,6 +141,8 @@ const RUNNING_MS = 4000
 const EXISTING_MS = 15000
 /** How often the folded bubble reads again, for its number. */
 const BUBBLE_MS = 60000
+/** How often the plugins are read again (the marketplaces are fetched once a day). */
+const PLUGINS_MS = 3_600_000
 const UPDATE_MS = 30 * 60_000
 const UPDATE_MIN_GAP_MS = 5 * 60_000
 /** A hover card lists this many hooks of a kind, then how many more (the editor lists them all). */
@@ -355,6 +360,8 @@ export default function App() {
   const [codexFlow, setCodexFlow] = useState<CodexFlow>({ step: 'idle' })
   const [running, setRunning] = useState<Running[]>([])
   const [existing, setExisting] = useState<ExistingHooks>({ claude: [], codex: [] })
+  // Claude Code plugins and what their marketplaces offer; the catalogs are fetched once a day.
+  const [plugins, setPlugins] = useState<PluginStatus | null>(null)
   // What Claude Code recorded of the hooks it ran lately, to say how outside hooks are doing.
   const [recorded, setRecorded] = useState<HookRecords>({ runs: [], stats: [] })
   const [notice, setNotice] = useState<Notice<Config> | null>(null)
@@ -1548,6 +1555,12 @@ export default function App() {
         openFromHere('hook')
       }}
       onSkills={() => setModal('skills')}
+      pluginsNew={plugins?.plugins.filter(p => p.newer).length ?? 0}
+      plugins={
+        part === 'outside' ? (
+          <PluginUpdates lang={lang} status={plugins} ago={t.ago} onCheck={() => readPlugins(true)} onChanged={() => void readPlugins(false)} />
+        ) : undefined
+      }
     />
   )
 
@@ -1605,6 +1618,17 @@ export default function App() {
     </>
   )
 
+  // Plugins with a newer version: read at start and every hour (the window fetches the
+  // marketplaces when the last fetch is a day old).
+  const readPlugins = (fetch: boolean) =>
+    pluginStatus(fetch)
+      .then(setPlugins)
+      .catch(() => undefined)
+  useEffect(() => {
+    void readPlugins(false)
+    const id = window.setInterval(() => void readPlugins(false), PLUGINS_MS)
+    return () => window.clearInterval(id)
+  }, [])
   // Hooks already set up outside hoochi at this place, read again now and then.
   const existingProject = scope === 'global' ? '' : scope === 'project' ? projectKey : terminalProject
   // Folded into the bubble too, less often: its number counts the hooks not working.

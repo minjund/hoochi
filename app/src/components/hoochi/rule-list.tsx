@@ -5,6 +5,7 @@ import { targetKey } from '../../lib/edit'
 import { UI, type Lang } from '../../lib/i18n'
 import { slotOf, type Agent, type Item, type Scope } from '../../lib/lifecycle'
 import { byMoment, momentOrder, placeId, placesOf, type Row, type View } from '../../lib/rules-view'
+import { PLUGIN_UI } from '../../lib/plugin-words'
 import { isTrouble, type Why } from '../../lib/why'
 import { VERDICT, WHY_UI, whyWords, type WhyHelp } from '../../lib/why-words'
 import { DropdownMenu } from '../ui/dropdown-menu'
@@ -64,6 +65,8 @@ export function RuleList({
   onToggleExisting,
   onOpenHook,
   onSkills,
+  plugins,
+  pluginsNew,
 }: {
   /** page: what is not working, the picture and the ways in; rules / outside: a list, in a popup */
   part: 'page' | 'rules' | 'outside'
@@ -113,6 +116,10 @@ export function RuleList({
   /** an outside hook in a popup, with every check */
   onOpenHook(o: OutsideRow): void
   onSkills(): void
+  /** the plugin updates, at the top of the outside list */
+  plugins?: ReactNode
+  /** how many plugins have a newer version, on the way into that list */
+  pluginsNew: number
 }) {
   const t = UI[lang]
   const w = WHY_UI[lang]
@@ -380,6 +387,7 @@ export function RuleList({
   if (part === 'outside')
     return (
       <section className="hw-rl hw-rl-in-popup" aria-label={w.outside}>
+      {plugins}
       <p className="hw-rl-sub">{w.outsideHint}</p>
       {outsideShown.length === 0 ? (
         <p className="hw-rl-empty">{outside.length === 0 ? w.outsideNone : t.rlNoMatch}</p>
@@ -390,10 +398,11 @@ export function RuleList({
       </section>
     )
 
-  const entry = (title: string, n: number, bad: number, open: () => void) => (
+  const entry = (title: string, n: number, bad: number, open: () => void, fresh = 0) => (
     <button type="button" onClick={open}>
       {title} <small>{n}</small>
       {bad > 0 && <em className="hw-rl-bad">✕ {bad}</em>}
+      {fresh > 0 && <em className="hw-rl-new">{PLUGIN_UI[lang].badge(fresh)}</em>}
     </button>
   )
   return (
@@ -454,7 +463,7 @@ export function RuleList({
 
       <div className="hw-rl-fold hw-rl-ways">
         {entry(t.rlListTitle, rows.length, ruleTrouble, () => onOpenList('rules'))}
-        {entry(w.outside, outside.length, outsideTrouble, () => onOpenList('outside'))}
+        {entry(w.outside, outside.length, outsideTrouble, () => onOpenList('outside'), pluginsNew)}
         <button type="button" onClick={onSkills}>
           {t.rlSkills} <small>{t.rlSkillsHint}</small>
         </button>

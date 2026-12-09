@@ -19,6 +19,7 @@ pub mod codex;
 pub mod existing;
 pub mod hookruns;
 pub mod origin;
+pub mod plugins;
 pub mod rename;
 pub mod running;
 pub mod skills;
@@ -210,6 +211,22 @@ async fn apply_update(app: AppHandle, version: String) -> Result<Value, String> 
         app.exit(0);
     });
     Ok(done)
+}
+
+/// Installed Claude Code plugins and what their marketplaces offer (the catalogs fetched again
+/// when `fetch`, or once a day).
+#[tauri::command]
+async fn plugin_status(fetch: bool) -> Value {
+    tauri::async_runtime::spawn_blocking(move || plugins::status(fetch)).await.unwrap_or(Value::Null)
+}
+
+/// Updates one plugin at the scope it is installed at; `accept` is the sha256 of a command the
+/// marketplace declared, once the person has seen it.
+#[tauri::command]
+async fn update_plugin(id: String, scope: String, project: String, accept: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || plugins::update(&id, &scope, &project, &accept))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Claude Code and Codex chats open in terminals right now.
@@ -540,6 +557,8 @@ pub fn run() {
             answerers,
             open_login,
             apply_update,
+            plugin_status,
+            update_plugin,
             skill_state,
             set_skill,
             set_plugin

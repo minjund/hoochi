@@ -664,6 +664,84 @@ export async function applyUpdate(version: string): Promise<{ version: string; p
   return { version, plugin: true }
 }
 
+/** One installed Claude Code plugin, at one scope, and the version its marketplace offers. */
+export type PluginInfo = {
+  id: string
+  name: string
+  marketplace: string
+  scope: string
+  /** the project a project or local install belongs to ('' for user) */
+  project: string
+  version: string
+  /** null when the marketplace does not say (the plugin comes from elsewhere) */
+  latest: string | null
+  newer: boolean
+}
+
+export type PluginStatus = {
+  /** when the marketplaces' catalogs were last fetched (ms), 0 never */
+  checkedAt: number
+  plugins: PluginInfo[]
+  /** why the last fetch failed, or null */
+  error: string | null
+}
+
+/** Claude Code's result line from `claude plugin update --json`. */
+export type PluginUpdateResult = {
+  /** "ok" or "failed" */
+  outcome?: string
+  /** with "ok": "up_to_date" when there was nothing newer */
+  updateOutcome?: string
+  message?: string
+  failureCode?: string
+  /** a command the marketplace declared, waiting for a yes */
+  shownCommand?: { sha256?: string; [k: string]: unknown }
+}
+
+/**
+ * Installed plugins and what their marketplaces offer. The catalogs are fetched again when
+ * `fetch`, or when the last fetch is a day old. In the demo, `review-kit` has a newer version
+ * (`?pluginsnew=0` none, `?plugincmd` its update asks about a command first).
+ */
+export async function pluginStatus(fetch: boolean): Promise<PluginStatus> {
+  if (inApp) return invoke('plugin_status', { fetch })
+  if (fetch) await new Promise(r => setTimeout(r, 900))
+  const flags = new URLSearchParams(location.search)
+  const at = Number(localStorage.getItem('hoochi.demo.pluginCheck') ?? '0') || Date.now() - 3 * 3600_000
+  if (fetch) localStorage.setItem('hoochi.demo.pluginCheck', String(Date.now()))
+  const had = (id: string, v: string) => localStorage.getItem(`hoochi.demo.plugin.${id}`) ?? v
+  const row = (name: string, version: string, latest: string | null): PluginInfo => {
+    const id = `${name}@demo`
+    const now = had(id, version)
+    return { id, name, marketplace: 'demo', scope: 'user', project: '', version: now, latest, newer: latest !== null && latest !== now }
+  }
+  const none = flags.get('pluginsnew') === '0'
+  return {
+    checkedAt: fetch ? Date.now() : at,
+    plugins: [
+      row('review-kit', '1.0.0', none ? '1.0.0' : '1.1.0'),
+      row('memo', '2.3.0', none ? '2.3.0' : '2.4.1'),
+      row('docs-link', '0.4.0', null),
+    ],
+    error: null,
+  }
+}
+
+/** Updates one plugin at the scope it is installed at; `accept` is a shown command's sha256. */
+export async function updatePlugin(p: PluginInfo, accept = ''): Promise<PluginUpdateResult> {
+  if (inApp) return invoke('update_plugin', { id: p.id, scope: p.scope, project: p.project, accept })
+  await new Promise(r => setTimeout(r, 1200))
+  if (new URLSearchParams(location.search).has('plugincmd') && !accept && p.name === 'review-kit')
+    return {
+      outcome: 'failed',
+      failureCode: 'command_not_accepted',
+      message: 'The marketplace declares a command to install this plugin.',
+      shownCommand: { command: 'npx -y review-kit-installer@1.1.0', sha256: 'demo-sha' },
+    }
+  if (p.latest) localStorage.setItem(`hoochi.demo.plugin.${p.id}`, p.latest)
+  return { outcome: 'ok', updateOutcome: 'updated', message: `Updated ${p.id} to ${p.latest}` }
+}
+
 /** Switches one existing hook off or back on, and returns the fresh list. */
 export async function setExistingHook(project: string, id: string, on: boolean): Promise<ExistingHooks> {
   if (inApp) return invoke('set_existing_hook', { project, id, on })

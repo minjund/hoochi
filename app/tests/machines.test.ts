@@ -10,12 +10,14 @@ import {
   noticePlace,
   pluginNote,
   noteInput,
+  pluginFlow,
   busyPlaces,
   BUSY_MS,
   updateFlow,
   versionAtLeast,
   type Ask,
   type Notice,
+  type PluginFlow,
   type SaveStatus,
   type Timers,
   type UpdateFlow,
@@ -272,4 +274,39 @@ test('input in several places at once holds following; input alone follows again
   // editing and holding still come first
   assert.equal(followState(true, false, true), 'paused')
   assert.equal(followState(false, true, true), 'held')
+})
+
+test('plugins update one at a time, and a declared command waits for a yes', () => {
+  let s: PluginFlow = { step: 'idle', done: {} }
+  s = pluginFlow(s, { type: 'check' })
+  assert.equal(s.step, 'checking')
+  assert.equal(pluginFlow(s, { type: 'update', ids: ['a'] }).step, 'checking', 'no update while checking')
+  s = pluginFlow(s, { type: 'checked' })
+  assert.equal(pluginFlow(s, { type: 'update', ids: [] }).step, 'idle', 'nothing to update')
+
+  // "Update all": a first, b and c wait their turn.
+  s = pluginFlow(s, { type: 'update', ids: ['a', 'b', 'c', 'a'] })
+  assert.deepEqual(s.step === 'updating' && [s.id, s.queue], ['a', ['b', 'c']])
+  assert.equal(pluginFlow(s, { type: 'check' }).step, 'updating', 'no check mid-update')
+  assert.equal(pluginFlow(s, { type: 'result', id: 'b', ok: true, message: '' }), s, 'a result for another plugin')
+  s = pluginFlow(s, { type: 'result', id: 'a', ok: true, message: 'updated' })
+  assert.deepEqual(s.step === 'updating' && [s.id, s.accept], ['b', ''])
+  assert.equal(s.done.a?.ok, true)
+
+  // b's marketplace declares a command: shown, then yes tries b again with it accepted.
+  s = pluginFlow(s, { type: 'ask', id: 'b', command: 'npx x', sha: 'h1' })
+  assert.equal(s.step, 'asking')
+  s = pluginFlow(s, { type: 'accept' })
+  assert.deepEqual(s.step === 'updating' && [s.id, s.accept, s.queue], ['b', 'h1', ['c']])
+  s = pluginFlow(s, { type: 'ask', id: 'b', command: 'npx y', sha: 'h2' })
+  s = pluginFlow(s, { type: 'skip' })
+  assert.deepEqual(s.done.b, { ok: false, message: '', skipped: true })
+  assert.deepEqual(s.step === 'updating' && s.id, 'c')
+  s = pluginFlow(s, { type: 'result', id: 'c', ok: false, message: 'network' })
+  assert.equal(s.step, 'idle')
+  assert.deepEqual(Object.keys(s.done), ['a', 'b', 'c'])
+
+  // Trying one again clears only its own last result.
+  s = pluginFlow(s, { type: 'update', ids: ['c'] })
+  assert.deepEqual(Object.keys(s.done), ['a', 'b'])
 })

@@ -2879,3 +2879,95 @@ button.hw-existing-text:hover b {
     animation: none;
   }
 }
+
+/* Plugin updates, at the top of "Hooks set up elsewhere". */
+.hw-rl-ways .hw-rl-new {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--hw-green-tint);
+  color: var(--hw-green-ink);
+}
+.hw-plug {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--hw-line);
+  border-radius: 12px;
+  background: var(--hw-card);
+}
+.hw-plug-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hw-plug-head > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.hw-plug-head b {
+  font-size: 15.5px;
+}
+.hw-plug-head small,
+.hw-plug-hint {
+  font-size: 13.5px;
+  color: var(--hw-soft);
+  line-height: 1.5;
+}
+.hw-plug-hint,
+.hw-plug-note,
+.hw-plug-why {
+  margin: 0;
+}
+.hw-plug-note {
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--hw-tint);
+}
+.hw-plug-note[data-bad] {
+  background: var(--hw-bad-tint);
+  color: var(--hw-bad);
+}
+.hw-plug-why {
+  font-size: 13px;
+  color: var(--hw-bad);
+  overflow-wrap: anywhere;
+}
+.hw-plug-ver {
+  font-variant-numeric: tabular-nums;
+  color: var(--hw-ink);
+}
+.hw-plug-ask {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--hw-bad-line);
+  border-radius: 10px;
+  background: var(--hw-bad-tint);
+}
+.hw-plug-ask p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.hw-plug-ask pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hw-card);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hw-plug-ask > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
