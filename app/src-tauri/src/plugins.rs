@@ -250,6 +250,17 @@ mod tests {
         }
     }
 
+    /// Fetches this computer's marketplaces once: `cargo test live_fetch -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_fetch() {
+        let s = status(true);
+        println!("checkedAt={} error={}", s["checkedAt"], s["error"]);
+        for r in s["plugins"].as_array().unwrap().iter().filter(|r| r["newer"] == true) {
+            println!("newer: {r}");
+        }
+    }
+
     #[test]
     fn reads_the_result_line() {
         let out = "Updating…\n{\"command\":\"update\",\"outcome\":\"failed\",\"failureCode\":\"not_found\"}\n";
